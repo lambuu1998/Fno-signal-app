@@ -79,6 +79,17 @@ st.markdown(
         font-weight: 800;
         color: #fff8ea;
     }
+    .tf-badge {
+        display: inline-block;
+        background: rgba(230, 200, 138, 0.16);
+        color: #e6c88a;
+        border: 1px solid rgba(230, 200, 138, 0.45);
+        border-radius: 5px;
+        padding: 1px 6px;
+        font-size: 0.70rem;
+        font-weight: 800;
+        margin-left: 5px;
+    }
     .col-t {
         color: #86efac;
         font-weight: 700;
@@ -177,13 +188,13 @@ def pick_strike(price: float, step: int, side: str) -> str:
     return f"{atm} CE" if side == "BUY" else f"{atm} PE"
 
 
-def add_indicators(df: pd.DataFrame) -> pd.DataFrame:
+def add_indicators(df: pd.DataFrame, is_daily: bool = False) -> pd.DataFrame:
     d = df.copy()
     if isinstance(d.columns, pd.MultiIndex):
         d.columns = d.columns.get_level_values(0)
 
     d = d.dropna(subset=["Open", "High", "Low", "Close"]).copy()
-    if len(d) < 60:
+    if len(d) < 55:
         return pd.DataFrame()
 
     close = d["Close"].astype(float)
@@ -191,19 +202,20 @@ def add_indicators(df: pd.DataFrame) -> pd.DataFrame:
     low = d["Low"].astype(float)
     vol = d["Volume"].fillna(0).astype(float) if "Volume" in d.columns else pd.Series(0.0, index=d.index)
 
+    d["ema9"] = close.ewm(span=9, adjust=False).mean()
     d["ema20"] = close.ewm(span=20, adjust=False).mean()
     d["ema50"] = close.ewm(span=50, adjust=False).mean()
 
-    tp = (high + low + close) / 3.0
-    if vol.sum() > 0:
+    if not is_daily and vol.sum() > 0:
+        tp = (high + low + close) / 3.0
         day_key = d.index.date
         pv_cum = (tp * vol).groupby(day_key).cumsum()
         v_cum = vol.groupby(day_key).cumsum().replace(0, np.nan)
-        d["vwap"] = (pv_cum / v_cum).ffill().fillna(close.ewm(span=20, adjust=False).mean())
+        d["ref_line"] = (pv_cum / v_cum).ffill().fillna(d["ema20"])
         d["vol_ma15"] = vol.rolling(15).mean().fillna(0.0)
     else:
-        d["vwap"] = close.ewm(span=20, adjust=False).mean()
-        d["vol_ma15"] = 0.0
+        d["ref_line"] = d["ema20"]
+        d["vol_ma15"] = vol.rolling(15).mean().fillna(0.0) if vol.sum() > 0 else 0.0
 
     delta = close.diff()
     gain = delta.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
@@ -229,31 +241,17 @@ def add_indicators(df: pd.DataFrame) -> pd.DataFrame:
     dx = (100 * (plus_di - minus_di).abs() / (plus_di + minus_di).replace(0, np.nan)).fillna(0.0)
     d["adx14"] = dx.ewm(alpha=1 / 14, adjust=False).mean()
 
+    d["hh10"] = high.shift(1).rolling(10).max()
+    d["ll10"] = low.shift(1).rolling(10).min()
     d["swing_low_prev"] = low.shift(4).rolling(5).min()
     d["swing_low_curr"] = low.rolling(4).min()
     d["swing_high_prev"] = high.shift(4).rolling(5).max()
     d["swing_high_curr"] = high.rolling(4).max()
-    d["hh12"] = high.shift(1).rolling(12).max()
-    d["ll12"] = low.shift(1).rolling(12).min()
 
-    return d.dropna(subset=["ema50", "atr14", "hh12", "ll12"])
+    return d.dropna(subset=["ema50", "atr14", "hh10", "ll10"])
 
 
-def get_htf_bias(d: pd.DataFrame) -> str:
-    # 15m / 1h equivalent trend filter using slower EMA & VWAP slope
-    last = d.iloc[-1]
-    c = float(last["Close"])
-    e20 = float(last["ema20"])
-    e50 = float(last["ema50"])
-    vwap = float(last["vwap"])
-    if c > vwap and e20 >= e50 * 0.998:
-        return "BUY"
-    if c < vwap and e20 <= e50 * 1.002:
-        return "SELL"
-    return "NEUTRAL"
-
-
-def detect_high_prob_setup(d: pd.DataFrame) -> tuple[str | None, str | None]:
+def detect_setup(d: pd.DataFrame, is_daily: bool = False) -> tuple[str | None, str | None]:
     last = d.iloc[-1]
     prev = d.iloc[-2]
 
@@ -261,39 +259,39 @@ def detect_high_prob_setup(d: pd.DataFrame) -> tuple[str | None, str | None]:
     h = float(last["High"])
     l = float(last["Low"])
     c = float(last["Close"])
+    e9 = float(last["ema9"])
     e20 = float(last["ema20"])
-    vwap = float(last["vwap"])
-    hh12 = float(last["hh12"])
-    ll12 = float(last["ll12"])
+    e50 = float(last["ema50"])
+    ref_line = float(last["ref_line"])
+    hh10 = float(last["hh10"])
+    ll10 = float(last["ll10"])
 
     body = abs(c - o)
     lower_wick = min(o, c) - l
     upper_wick = h - max(o, c)
 
-    # Pullback & Rejection on EMA20 / VWAP (high win-rate entry, false breakout se bachav)
-    touched_bull_zone = (l <= e20 * 1.002) or (l <= vwap * 1.002)
-    bull_rejection = (c > o) and (lower_wick >= body * 0.6) and (c > e20) and (c > vwap)
-    bull_hl = float(last["swing_low_curr"]) > float(last["swing_low_prev"]) and c > float(prev["High"]) and c > vwap
-    bull_retest = (c > hh12) and (c > o) and (c > vwap)
+    if is_daily:
+        bull_trend = (c > e20) and (e20 >= e50 * 0.995) and (c > o)
+        bear_trend = (c < e20) and (e20 <= e50 * 1.005) and (c < o)
+    else:
+        bull_trend = (c > e9) and (e9 >= e20 * 0.999) and (c > ref_line) and (c > o)
+        bear_trend = (c < e9) and (e9 <= e20 * 1.001) and (c < ref_line) and (c < o)
 
-    if touched_bull_zone and bull_rejection:
-        return "BUY", "EMA20/VWAP Pullback Hammer"
-    if bull_hl:
-        return "BUY", "Higher-Low Trend Continuation"
-    if bull_retest:
-        return "BUY", f"Confirmed Breakout (>{hh12:.2f})"
+    if bull_trend:
+        if (l <= e20 * 1.003 or l <= ref_line * 1.003) and lower_wick >= body * 0.5:
+            return "BUY", "Pullback Bounce"
+        if float(last["swing_low_curr"]) > float(last["swing_low_prev"]) and c > float(prev["High"]):
+            return "BUY", "Higher-Low Breakout"
+        if c > hh10:
+            return "BUY", f"Breakout >{hh10:.2f}"
 
-    touched_bear_zone = (h >= e20 * 0.998) or (h >= vwap * 0.998)
-    bear_rejection = (c < o) and (upper_wick >= body * 0.6) and (c < e20) and (c < vwap)
-    bear_lh = float(last["swing_high_curr"]) < float(last["swing_high_prev"]) and c < float(prev["Low"]) and c < vwap
-    bear_retest = (c < ll12) and (c < o) and (c < vwap)
-
-    if touched_bear_zone and bear_rejection:
-        return "SELL", "EMA20/VWAP Rejection Shooting Star"
-    if bear_lh:
-        return "SELL", "Lower-High Downtrend Continuation"
-    if bear_retest:
-        return "SELL", f"Confirmed Breakdown (<{ll12:.2f})"
+    if bear_trend:
+        if (h >= e20 * 0.997 or h >= ref_line * 0.997) and upper_wick >= body * 0.5:
+            return "SELL", "Pullback Rejection"
+        if float(last["swing_high_curr"]) < float(last["swing_high_prev"]) and c < float(prev["Low"]):
+            return "SELL", "Lower-High Breakdown"
+        if c < ll10:
+            return "SELL", f"Breakdown <{ll10:.2f}"
 
     return None, None
 
@@ -340,74 +338,63 @@ def evaluate_hit_flags(
     }
 
 
-def evaluate_trade(
-    d: pd.DataFrame, name: str, tf: str, strike_step: int | None = None, is_index: bool = False
+def evaluate_signal(
+    d: pd.DataFrame,
+    name: str,
+    tf_tag: str,
+    strike_step: int | None = None,
+    is_index: bool = False,
+    is_daily: bool = False,
 ) -> dict | None:
     last = d.iloc[-1]
     price = float(last["Close"])
-    vwap = float(last["vwap"])
+    ref_line = float(last["ref_line"])
     rsi = float(last["rsi14"])
     adx = float(last["adx14"])
     atr = float(last["atr14"])
     atr_pct = float(last["atr_pct"])
 
-    bias = get_htf_bias(d)
-    setup_side, setup_name = detect_high_prob_setup(d)
+    setup_side, setup_name = detect_setup(d, is_daily=is_daily)
+    if not setup_side:
+        return None
 
     vol_ratio = 1.0
-    vol_ok = True
     if not is_index and float(last["vol_ma15"]) > 0 and "Volume" in d.columns:
         vol_ratio = float(last["Volume"]) / float(last["vol_ma15"])
-        vol_ok = vol_ratio >= 0.9
+        if vol_ratio < 0.85:
+            return None
 
-    buy_ok = (
-        (bias == "BUY")
-        and (setup_side == "BUY")
-        and (48 <= rsi <= 70)
-        and (adx >= 20)
-        and vol_ok
-    )
-    sell_ok = (
-        (bias == "SELL")
-        and (setup_side == "SELL")
-        and (30 <= rsi <= 52)
-        and (adx >= 20)
-        and vol_ok
-    )
-
-    # Profit-favorable SL & Targets (1:1 T1, 1:2 T2, 1:3 T3 with 1.4x ATR SL cushion)
-    sl_mult = 1.35 if tf == "5m" else 1.45
-    t1_mult = sl_mult * 1.0
-    t2_mult = sl_mult * 2.0
-    t3_mult = sl_mult * 3.0
-
-    if buy_ok:
-        side = "BUY"
-        label = f"{name} ({pick_strike(price, strike_step, 'BUY')})" if strike_step else name
+    if setup_side == "BUY":
+        if not (48 <= rsi <= 74 and adx >= 18):
+            return None
+        sl_mult = 1.15 if tf_tag == "1-5m" else (1.35 if tf_tag in ("5m", "15m") else 1.60)
+        t1_mult = sl_mult * 1.0
+        t2_mult = sl_mult * 1.85
+        t3_mult = sl_mult * 2.80
         entry = price
         sl = max(0.0, entry - sl_mult * atr)
         t1 = entry + t1_mult * atr
         t2 = entry + t2_mult * atr
         t3 = entry + t3_mult * atr
-        vol_part = f" | Vol {vol_ratio:.1f}x" if not is_index else ""
-        reason = f"{setup_name} | VWAP {vwap:.2f}, RSI {rsi:.1f}, ADX {adx:.1f}{vol_part}"
-    elif sell_ok:
-        side = "SELL"
-        label = f"{name} ({pick_strike(price, strike_step, 'SELL')})" if strike_step else name
+        label = f"{name} ({pick_strike(price, strike_step, 'BUY')})" if strike_step else name
+    else:
+        if not (26 <= rsi <= 52 and adx >= 18):
+            return None
+        sl_mult = 1.15 if tf_tag == "1-5m" else (1.35 if tf_tag in ("5m", "15m") else 1.60)
+        t1_mult = sl_mult * 1.0
+        t2_mult = sl_mult * 1.85
+        t3_mult = sl_mult * 2.80
         entry = price
         sl = entry + sl_mult * atr
         t1 = max(0.0, entry - t1_mult * atr)
         t2 = max(0.0, entry - t2_mult * atr)
         t3 = max(0.0, entry - t3_mult * atr)
-        vol_part = f" | Vol {vol_ratio:.1f}x" if not is_index else ""
-        reason = f"{setup_name} | VWAP {vwap:.2f}, RSI {rsi:.1f}, ADX {adx:.1f}{vol_part}"
-    else:
-        return None
+        label = f"{name} ({pick_strike(price, strike_step, 'SELL')})" if strike_step else name
 
-    lock_key = f"profit_lock_{tf}_{name}"
-    if lock_key not in st.session_state or st.session_state[lock_key]["side"] != side:
+    lock_key = f"arvano_lock_{name}_{tf_tag}"
+    if lock_key not in st.session_state or st.session_state[lock_key]["side"] != setup_side:
         st.session_state[lock_key] = {
-            "side": side,
+            "side": setup_side,
             "entry": round(entry, 2),
             "sl": round(sl, 2),
             "t1": round(t1, 2),
@@ -420,18 +407,22 @@ def evaluate_trade(
     hits = evaluate_hit_flags(
         d=d,
         start_pos=locked["pos"],
-        side=side,
+        side=setup_side,
         sl=locked["sl"],
         t1=locked["t1"],
         t2=locked["t2"],
         t3=locked["t3"],
     )
 
+    line_txt = f"EMA20 {ref_line:.2f}" if is_daily else f"VWAP {ref_line:.2f}"
+    vol_txt = f" | Vol {vol_ratio:.1f}x" if not is_index else ""
+    reason = f"[{tf_tag}] {setup_name} | {line_txt}, RSI {rsi:.1f}, ADX {adx:.1f}{vol_txt}"
+
     return {
         "name": name,
         "label": label,
-        "is_index": is_index,
-        "side": side,
+        "tf_tag": tf_tag,
+        "side": setup_side,
         "cmp": round(price, 2),
         "entry": locked["entry"],
         "sl": locked["sl"],
@@ -445,12 +436,12 @@ def evaluate_trade(
 
 
 @st.cache_data(ttl=25, show_spinner=False)
-def load_data(ticker: str, period: str = "5d", interval: str = "15m") -> pd.DataFrame:
+def load_bars(ticker: str, period: str, interval: str, is_daily: bool = False) -> pd.DataFrame:
     try:
         raw = yf.download(ticker, period=period, interval=interval, progress=False, threads=False)
         if raw is None or raw.empty:
             return pd.DataFrame()
-        return add_indicators(raw)
+        return add_indicators(raw, is_daily=is_daily)
     except Exception:
         return pd.DataFrame()
 
@@ -466,7 +457,7 @@ def build_table_html(items: list[dict], col_title: str, entry_title: str) -> str
 
         rows_html += (
             f"<tr>"
-            f"<td class='main-cell col-name'>{it['label']}</td>"
+            f"<td class='main-cell col-name'>{it['label']} <span class='tf-badge'>{it['tf_tag']}</span></td>"
             f"<td class='main-cell'>{it['entry']:.2f}</td>"
             f"<td class='main-cell'>{it['cmp']:.2f}</td>"
             f"<td class='{t1_cls}'>{it['t1']:.2f}</td>"
@@ -476,7 +467,7 @@ def build_table_html(items: list[dict], col_title: str, entry_title: str) -> str
             f"<td class='main-cell'><span class='{h['status_cls']}'>{h['status_txt']}</span></td>"
             f"</tr>"
             f"<tr class='reason-row'>"
-            f"<td class='reason-cell' colspan='8'><span class='reason-tag'>Kyun chala ({it['side']}):</span> {it['reason']}</td>"
+            f"<td class='reason-cell' colspan='8'><span class='reason-tag'>Time ({it['tf_tag']}) & Reason ({it['side']}):</span> {it['reason']}</td>"
             f"</tr>"
         )
     return f"""
@@ -503,63 +494,94 @@ def build_table_html(items: list[dict], col_title: str, entry_title: str) -> str
 st.sidebar.header("Scanner Controls")
 refresh_sec = st.sidebar.slider("Auto-Refresh (sec)", min_value=30, max_value=60, value=30, step=5)
 auto_refresh = st.sidebar.checkbox("Auto-Refresh ON", value=True)
-tf = st.sidebar.selectbox("Timeframe", ["5m", "15m"], index=1)
-period_map = {"5m": "5d", "15m": "10d"}
+stock_tf_filter = st.sidebar.selectbox("Stock Timeframe Filter", ["ALL (5m, 15m, 1D)", "5m", "15m", "1D"], index=0)
 
 if st.sidebar.button("Refresh Now"):
     st.cache_data.clear()
 
 st.title("🎯 ARVANO F&O + Gold/Silver + Active Stocks")
-st.caption(f"{tf} • Auto-Refresh {refresh_sec}s • T1/T2/T3 Hit = Green, SL Hit = Red • Pullback + 1:2/1:3 RR")
+st.caption(f"F&O/Metals: 1-5m Only • Stocks: 5m / 15m / 1D • Auto-Refresh {refresh_sec}s • T1/T2/T3 = Green, SL = Red")
 
-# 1. F&O + GOLD & SILVER SINGLE BOX
+# 1. F&O + GOLD & SILVER (ONLY 1-5 MIN TRADES)
 fno_buy, fno_sell = [], []
 for idx_name, cfg in FNO_AND_METALS.items():
-    df_i = load_data(cfg["ticker"], period=period_map[tf], interval=tf)
-    if not df_i.empty:
-        sig_i = evaluate_trade(df_i, idx_name, tf=tf, strike_step=cfg["step"], is_index=cfg["is_index"])
-        if sig_i:
-            if sig_i["side"] == "BUY":
-                fno_buy.append(sig_i)
-            else:
-                fno_sell.append(sig_i)
+    picked = None
+    for interval_try, period_try in [("1m", "2d"), ("5m", "5d")]:
+        df_i = load_bars(cfg["ticker"], period=period_try, interval=interval_try, is_daily=False)
+        if not df_i.empty:
+            sig_i = evaluate_signal(
+                df_i,
+                idx_name,
+                tf_tag="1-5m",
+                strike_step=cfg["step"],
+                is_index=cfg["is_index"],
+                is_daily=False,
+            )
+            if sig_i:
+                picked = sig_i
+                break
+    if picked:
+        if picked["side"] == "BUY":
+            fno_buy.append(picked)
+        else:
+            fno_sell.append(picked)
 
-st.subheader("1. F&O & Gold/Silver (Nifty • Bank Nifty • Sensex • Gold • Silver)")
+st.subheader("1. F&O & Gold/Silver — 1 to 5 Min Only (Nifty • Bank Nifty • Sensex • Gold • Silver)")
 fno_html = '<div class="main-box">'
-fno_html += '<div class="sec-hdr hdr-buy">▲ BUY (CALL / LONG)</div>'
+fno_html += '<div class="sec-hdr hdr-buy">▲ BUY (CALL / LONG • 1-5m)</div>'
 if fno_buy:
     fno_html += build_table_html(fno_buy, "Asset / Strike", "Buy At")
 else:
-    fno_html += '<div class="empty-msg">Abhi BUY side mein koi active setup nahi hai.</div>'
+    fno_html += '<div class="empty-msg">Abhi 1-5m BUY side mein koi confirmed setup nahi hai.</div>'
 
-fno_html += '<div class="sec-hdr hdr-sell">▼ SELL (PUT / SHORT)</div>'
+fno_html += '<div class="sec-hdr hdr-sell">▼ SELL (PUT / SHORT • 1-5m)</div>'
 if fno_sell:
     fno_html += build_table_html(fno_sell, "Asset / Strike", "Sell At")
 else:
-    fno_html += '<div class="empty-msg">Abhi SELL side mein koi active setup nahi hai.</div>'
+    fno_html += '<div class="empty-msg">Abhi 1-5m SELL side mein koi confirmed setup nahi hai.</div>'
 fno_html += "</div>"
 st.markdown(fno_html, unsafe_allow_html=True)
 
-# 2. ACTIVE STOCKS SINGLE BOX (PEHLE BUY, NEECHE SELL)
+# 2. ACTIVE STOCKS (5m, 15m, AND 1D WITH TIME TAG)
 stock_buy, stock_sell = [], []
-prog = st.progress(0, text="Scanning Top 100 NSE...")
+prog = st.progress(0, text="Scanning Top 100 NSE (5m / 15m / 1D)...")
+
+tf_specs = []
+if stock_tf_filter in ("ALL (5m, 15m, 1D)", "5m"):
+    tf_specs.append(("5m", "5d", "5m", False))
+if stock_tf_filter in ("ALL (5m, 15m, 1D)", "15m"):
+    tf_specs.append(("15m", "10d", "15m", False))
+if stock_tf_filter in ("ALL (5m, 15m, 1D)", "1D"):
+    tf_specs.append(("1d", "6mo", "1D", True))
+
 for idx, sym in enumerate(TOP_100_NSE):
-    df_s = load_data(sym, period=period_map[tf], interval=tf)
-    if not df_s.empty:
-        s_name = sym.replace(".NS", "")
-        sig_s = evaluate_trade(df_s, s_name, tf=tf, strike_step=None, is_index=False)
-        if sig_s:
-            if sig_s["side"] == "BUY":
-                stock_buy.append(sig_s)
-            else:
-                stock_sell.append(sig_s)
+    s_name = sym.replace(".NS", "")
+    best_sig = None
+    for interval_s, period_s, tag_s, daily_flag in tf_specs:
+        df_s = load_bars(sym, period=period_s, interval=interval_s, is_daily=daily_flag)
+        if not df_s.empty:
+            sig_s = evaluate_signal(
+                df_s,
+                s_name,
+                tf_tag=tag_s,
+                strike_step=None,
+                is_index=False,
+                is_daily=daily_flag,
+            )
+            if sig_s and (best_sig is None or sig_s["score"] > best_sig["score"]):
+                best_sig = sig_s
+    if best_sig:
+        if best_sig["side"] == "BUY":
+            stock_buy.append(best_sig)
+        else:
+            stock_sell.append(best_sig)
     prog.progress((idx + 1) / len(TOP_100_NSE), text=f"Scanning ({idx + 1}/{len(TOP_100_NSE)})...")
 prog.empty()
 
 stock_buy.sort(key=lambda x: x["score"], reverse=True)
 stock_sell.sort(key=lambda x: x["score"], reverse=True)
 
-st.subheader("2. Active Stocks (Pehle BUY • Neeche SELL)")
+st.subheader("2. Active Stocks — 5m / 15m / 1D (Pehle BUY • Neeche SELL)")
 stk_html = '<div class="main-box">'
 stk_html += f'<div class="sec-hdr hdr-buy">▲ BUY STOCKS — LENA HAI ({len(stock_buy)})</div>'
 if stock_buy:
