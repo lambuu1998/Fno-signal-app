@@ -578,4 +578,3 @@ st.markdown(stk_html, unsafe_allow_html=True)
 if auto_refresh:
     time.sleep(refresh_sec)
     st.rerun()
-    
