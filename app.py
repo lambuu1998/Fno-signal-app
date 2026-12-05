@@ -5,7 +5,7 @@ import numpy as np
 from datetime import datetime
 import pytz
 
-st.set_page_config(page_title="F&O + CoinDCX INR Scanner", layout="wide")
+st.set_page_config(page_title="F&O + CoinDCX Compact Scanner", layout="wide")
 
 st.markdown("""
 <style>
@@ -13,134 +13,114 @@ st.markdown("""
     background-color: #0e1117;
     color: #f0f6fc;
 }
-.tf-header {
-    background-color: #1c2128;
+.tf-bar {
+    background-color: #161b22;
     border: 1px solid #30363d;
-    border-left: 5px solid #58a6ff;
-    border-radius: 8px;
-    padding: 10px 14px;
-    margin-top: 18px;
-    margin-bottom: 10px;
-    font-size: 1rem;
+    border-left: 4px solid #58a6ff;
+    border-radius: 6px;
+    padding: 7px 12px;
+    margin: 14px 0 8px 0;
+    font-size: 0.95rem;
     font-weight: 700;
     color: #ffffff;
 }
-.trade-box {
+.tbox {
     background-color: #161b22;
     border: 1px solid #30363d;
-    border-radius: 12px;
-    padding: 15px;
-    margin-bottom: 12px;
-}
-.trade-box-buy {
-    border-left: 5px solid #2ea043;
-}
-.trade-box-sell {
-    border-left: 5px solid #f85149;
-}
-.tf-banner {
-    background-color: #0d1117;
-    border: 1px solid #21262d;
-    color: #79c0ff;
-    font-size: 0.84rem;
-    font-weight: 700;
-    padding: 6px 10px;
-    border-radius: 6px;
+    border-radius: 10px;
+    padding: 11px 13px;
     margin-bottom: 10px;
 }
-.box-top {
+.tbox-buy {
+    border-left: 4px solid #2ea043;
+}
+.tbox-sell {
+    border-left: 4px solid #f85149;
+}
+.row-top {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 8px;
-    margin-bottom: 8px;
+    gap: 6px;
+    margin-bottom: 5px;
 }
-.asset-title {
-    font-size: 1.05rem;
+.t-name {
+    font-size: 0.96rem;
     font-weight: 700;
     color: #ffffff;
 }
-.live-price {
-    font-size: 1.05rem;
+.t-price {
+    font-size: 0.96rem;
     font-weight: 700;
     color: #e6edf3;
 }
-.pill-buy {
-    display: inline-block;
+.t-tf {
+    font-size: 0.78rem;
+    color: #8b949e;
+    margin-bottom: 6px;
+    font-weight: 600;
+}
+.badge-buy {
     background-color: #1f6feb;
     color: #ffffff;
-    padding: 4px 10px;
-    border-radius: 6px;
-    font-size: 0.84rem;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.78rem;
     font-weight: 700;
 }
-.pill-sell {
-    display: inline-block;
+.badge-sell {
     background-color: #da3633;
     color: #ffffff;
-    padding: 4px 10px;
-    border-radius: 6px;
-    font-size: 0.84rem;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.78rem;
     font-weight: 700;
 }
-.status-green {
-    display: inline-block;
-    background-color: #1b4721;
+.hit-green {
+    background-color: #194d22;
     color: #3fb950;
     border: 1px solid #2ea043;
-    padding: 4px 10px;
-    border-radius: 6px;
-    font-size: 0.82rem;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.78rem;
     font-weight: 700;
 }
-.status-red {
-    display: inline-block;
-    background-color: #491618;
+.hit-red {
+    background-color: #52171a;
     color: #ff7b72;
     border: 1px solid #f85149;
-    padding: 4px 10px;
-    border-radius: 6px;
-    font-size: 0.82rem;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.78rem;
     font-weight: 700;
 }
-.status-live {
-    display: inline-block;
+.hit-live {
     background-color: #13233a;
     color: #58a6ff;
     border: 1px solid #1f6feb;
-    padding: 4px 10px;
-    border-radius: 6px;
-    font-size: 0.82rem;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.78rem;
     font-weight: 700;
 }
-.levels-grid {
-    background-color: #0d1117;
-    border: 1px solid #21262d;
-    border-radius: 8px;
-    padding: 10px 12px;
-    margin: 8px 0;
-    font-size: 0.9rem;
-    line-height: 1.65;
-}
-.meta-line {
-    font-size: 0.8rem;
-    color: #8b949e;
+.grid-line {
+    font-size: 0.84rem;
     line-height: 1.5;
-    margin-bottom: 8px;
-}
-.why-box {
-    background-color: #11161d;
-    border-left: 3px solid #d29922;
-    padding: 8px 12px;
-    border-radius: 6px;
-    font-size: 0.85rem;
     color: #e6edf3;
-    line-height: 1.45;
+    margin-top: 4px;
 }
-.no-trade-line {
-    color: #8b949e;
-    font-size: 0.88rem;
-    padding: 8px 4px 14px 4px;
+.lvl-green {
+    color: #3fb950;
+    font-weight: 700;
+}
+.lvl-red {
+    color: #ff7b72;
+    font-weight: 700;
+}
+.empty-txt {
+    color: #7d8590;
+    font-size: 0.83rem;
+    padding: 2px 2px 10px 2px;
 }
 </style>
 """, unsafe_allow_html=True)
@@ -152,15 +132,14 @@ FNO_INDICES = {
 }
 
 CRYPTO_COINS = {
-    "BITCOIN (BTCINR)": {"symbol": "BTC-USD", "role": "Market Leader"},
-    "ETHEREUM (ETHINR)": {"symbol": "ETH-USD", "role": "Smart Contracts & L2"},
-    "SOLANA (SOLINR)": {"symbol": "SOL-USD", "role": "High-Speed Ecosystem"},
-    "BNB (BNBINR)": {"symbol": "BNB-USD", "role": "Exchange Utility"},
-    "XRP (XRPINR)": {"symbol": "XRP-USD", "role": "Payments & Liquidity"},
-    "CHAINLINK (LINKINR)": {"symbol": "LINK-USD", "role": "Oracle & Tokenization"},
+    "BITCOIN (BTCINR)": {"symbol": "BTC-USD"},
+    "ETHEREUM (ETHINR)": {"symbol": "ETH-USD"},
+    "SOLANA (SOLINR)": {"symbol": "SOL-USD"},
+    "BNB (BNBINR)": {"symbol": "BNB-USD"},
+    "XRP (XRPINR)": {"symbol": "XRP-USD"},
+    "CHAINLINK (LINKINR)": {"symbol": "LINK-USD"},
 }
 
-# Vertical scroll order: 1m -> 5m -> 15m -> 30m -> 1d
 TIMEFRAMES = [
     ("1m", "1 Minute", "1d", "1m", 30),
     ("5m", "5 Minute", "5d", "5m", 40),
@@ -255,50 +234,37 @@ def scan_market(symbol, period, interval, lookback, is_crypto=False, step=50, mu
 
         bull_pts = 0
         bear_pts = 0
-        reasons = []
 
         if price > ema50 and ema50 > ema100:
             bull_pts += 2
-            reasons.append("50 EMA > 100 EMA & Price upar (Bullish)")
         elif price < ema50 and ema50 < ema100:
             bear_pts += 2
-            reasons.append("50 EMA < 100 EMA & Price niche (Bearish)")
         elif price > ema50:
             bull_pts += 1
-            reasons.append("Price 50 EMA ke upar")
         elif price < ema50:
             bear_pts += 1
-            reasons.append("Price 50 EMA ke niche")
 
         if price > res:
             bull_pts += 2
-            reasons.append(f"Resistance Breakout (₹{res:,.2f})")
         elif price < sup:
             bear_pts += 2
-            reasons.append(f"Support Breakdown (₹{sup:,.2f})")
 
         tol = atr * 0.55
         if abs(price - fib_618) <= tol or abs(price - fib_500) <= tol or abs(price - fib_382) <= tol:
             if price >= float(prev["Close"]):
                 bull_pts += 2
-                reasons.append(f"Fibonacci Bounce (₹{fib_500:,.2f} / ₹{fib_618:,.2f})")
             else:
                 bear_pts += 2
-                reasons.append(f"Fibonacci Rejection (₹{fib_500:,.2f} / ₹{fib_618:,.2f})")
 
         if h_52w > 0 and (h_52w - price) / h_52w <= 0.006:
             bear_pts += 1
-            reasons.append(f"Top High (₹{h_52w:,.2f}) ke paas Rejection risk")
         elif l_52w > 0 and (price - l_52w) / l_52w <= 0.006:
             bull_pts += 1
-            reasons.append(f"Bottom Low (₹{l_52w:,.2f}) ke paas Bounce support")
 
         if 55 <= rsi <= 78:
             bull_pts += 1
-            reasons.append(f"RSI {rsi:.1f} Up-Momentum")
         elif 22 <= rsi <= 45:
             bear_pts += 1
-            reasons.append(f"RSI {rsi:.1f} Down-Pressure")
 
         direction = None
         if bull_pts >= 4 and bull_pts > bear_pts:
@@ -310,7 +276,7 @@ def scan_market(symbol, period, interval, lookback, is_crypto=False, step=50, mu
             return None
 
         if direction == "BUY":
-            tag = "BUY / PURCHASE (COINDCX)" if is_crypto else f"BUY ({int(round(price / step) * step)} CE)"
+            tag = "BUY (COINDCX)" if is_crypto else f"BUY {int(round(price / step) * step)} CE"
             sl = round(min(ema50, price - 1.5 * atr), 2)
             risk = max(price - sl, atr)
             t1 = round(price + 1.5 * risk, 2)
@@ -318,17 +284,17 @@ def scan_market(symbol, period, interval, lookback, is_crypto=False, step=50, mu
             t3 = round(price + 3.5 * risk, 2)
 
             if price >= t3:
-                hit_state = ("T3 HIT", "green")
+                status, color, t1_hit, t2_hit, t3_hit, sl_hit = "T3 HIT", "green", True, True, True, False
             elif price >= t2:
-                hit_state = ("T2 HIT", "green")
+                status, color, t1_hit, t2_hit, t3_hit, sl_hit = "T2 HIT", "green", True, True, False, False
             elif price >= t1:
-                hit_state = ("T1 HIT", "green")
+                status, color, t1_hit, t2_hit, t3_hit, sl_hit = "T1 HIT", "green", True, False, False, False
             elif price <= sl:
-                hit_state = ("SL HIT", "red")
+                status, color, t1_hit, t2_hit, t3_hit, sl_hit = "SL HIT", "red", False, False, False, True
             else:
-                hit_state = ("ACTIVE", "live")
+                status, color, t1_hit, t2_hit, t3_hit, sl_hit = "ACTIVE", "live", False, False, False, False
         else:
-            tag = "SELL / BOOK PROFIT ALERT" if is_crypto else f"SELL ({int(round(price / step) * step)} PE)"
+            tag = "SELL (COINDCX)" if is_crypto else f"SELL {int(round(price / step) * step)} PE"
             sl = round(max(ema50, price + 1.5 * atr), 2)
             risk = max(sl - price, atr)
             t1 = round(price - 1.5 * risk, 2)
@@ -336,15 +302,15 @@ def scan_market(symbol, period, interval, lookback, is_crypto=False, step=50, mu
             t3 = round(price - 3.5 * risk, 2)
 
             if price <= t3:
-                hit_state = ("T3 HIT", "green")
+                status, color, t1_hit, t2_hit, t3_hit, sl_hit = "T3 HIT", "green", True, True, True, False
             elif price <= t2:
-                hit_state = ("T2 HIT", "green")
+                status, color, t1_hit, t2_hit, t3_hit, sl_hit = "T2 HIT", "green", True, True, False, False
             elif price <= t1:
-                hit_state = ("T1 HIT", "green")
+                status, color, t1_hit, t2_hit, t3_hit, sl_hit = "T1 HIT", "green", True, False, False, False
             elif price >= sl:
-                hit_state = ("SL HIT", "red")
+                status, color, t1_hit, t2_hit, t3_hit, sl_hit = "SL HIT", "red", False, False, False, True
             else:
-                hit_state = ("ACTIVE", "live")
+                status, color, t1_hit, t2_hit, t3_hit, sl_hit = "ACTIVE", "live", False, False, False, False
 
         return {
             "direction": direction,
@@ -355,52 +321,47 @@ def scan_market(symbol, period, interval, lookback, is_crypto=False, step=50, mu
             "t1": t1,
             "t2": t2,
             "t3": t3,
-            "status_text": hit_state[0],
-            "status_color": hit_state[1],
+            "status": status,
+            "color": color,
+            "t1_hit": t1_hit,
+            "t2_hit": t2_hit,
+            "t3_hit": t3_hit,
+            "sl_hit": sl_hit,
             "sup": round(sup, 2),
             "res": round(res, 2),
-            "ema50": round(ema50, 2),
-            "ema100": round(ema100, 2),
-            "fib_500": round(fib_500, 2),
-            "fib_618": round(fib_618, 2),
-            "h_52w": round(h_52w, 2),
-            "l_52w": round(l_52w, 2),
-            "reasons": reasons,
         }
     except Exception:
         return None
 
-def render_trade_box(title, tf_label, data, crypto_extra=""):
-    d_class = "trade-box-buy" if data["direction"] == "BUY" else "trade-box-sell"
-    pill_class = "pill-buy" if data["direction"] == "BUY" else "pill-sell"
-    st_class = f"status-{data['status_color']}"
-    reasons_joined = " • ".join(data["reasons"])
+def render_compact_box(title, tf_label, d, extra_line=""):
+    box_cls = "tbox-buy" if d["direction"] == "BUY" else "tbox-sell"
+    pill_cls = "badge-buy" if d["direction"] == "BUY" else "badge-sell"
+    st_cls = f"hit-{d['color']}"
+
+    sl_cls = "lvl-red" if d["sl_hit"] else ""
+    t1_cls = "lvl-green" if d["t1_hit"] else ""
+    t2_cls = "lvl-green" if d["t2_hit"] else ""
+    t3_cls = "lvl-green" if d["t3_hit"] else ""
 
     html = (
-        f'<div class="trade-box {d_class}">'
-        f'<div class="tf-banner">Timeframe: {tf_label} — Aapko yeh trade mila hai</div>'
-        f'<div class="box-top"><span class="asset-title">{title}</span><span class="live-price">₹{data["price"]:,.2f}</span></div>'
-        f'<div class="box-top"><span class="{pill_class}">{data["tag"]}</span><span class="{st_class}">{data["status_text"]}</span></div>'
-        f'<div class="levels-grid">'
-        f'<b>Entry:</b> ₹{data["entry"]:,.2f} &nbsp;|&nbsp; <b style="color:#ff7b72;">Stop-Loss (SL):</b> ₹{data["sl"]:,.2f}<br>'
-        f'<b style="color:#3fb950;">Target 1:</b> ₹{data["t1"]:,.2f} &nbsp;|&nbsp; '
-        f'<b style="color:#3fb950;">Target 2:</b> ₹{data["t2"]:,.2f} &nbsp;|&nbsp; '
-        f'<b style="color:#3fb950;">Target 3:</b> ₹{data["t3"]:,.2f}'
-        f'{crypto_extra}'
+        f'<div class="tbox {box_cls}">'
+        f'<div class="row-top"><span class="t-name">{title}</span><span class="t-price">₹{d["price"]:,.2f}</span></div>'
+        f'<div class="t-tf">{tf_label} — Trade Mila</div>'
+        f'<div class="row-top"><span class="{pill_cls}">{d["tag"]}</span><span class="{st_cls}">{d["status"]}</span></div>'
+        f'<div class="grid-line">'
+        f'<b>Entry:</b> ₹{d["entry"]:,.2f} &nbsp;|&nbsp; <span class="{sl_cls}"><b>SL:</b> ₹{d["sl"]:,.2f}</span><br>'
+        f'<span class="{t1_cls}"><b>T1:</b> ₹{d["t1"]:,.2f}</span> &nbsp;|&nbsp; '
+        f'<span class="{t2_cls}"><b>T2:</b> ₹{d["t2"]:,.2f}</span> &nbsp;|&nbsp; '
+        f'<span class="{t3_cls}"><b>T3:</b> ₹{d["t3"]:,.2f}</span>'
+        f'{extra_line}'
         f'</div>'
-        f'<div class="meta-line">'
-        f'<b>Support / Resistance:</b> ₹{data["sup"]:,.2f} / ₹{data["res"]:,.2f} &nbsp;|&nbsp; '
-        f'<b>EMA 50 / 100:</b> ₹{data["ema50"]:,.2f} / ₹{data["ema100"]:,.2f}<br>'
-        f'<b>Fib 0.5 / 0.618:</b> ₹{data["fib_500"]:,.2f} / ₹{data["fib_618"]:,.2f} &nbsp;|&nbsp; '
-        f'<b>High / Low:</b> ₹{data["h_52w"]:,.2f} / ₹{data["l_52w"]:,.2f}'
-        f'</div>'
-        f'<div class="why-box"><b>Reason:</b> {reasons_joined}</div>'
+        f'<div class="grid-line" style="color:#8b949e; font-size:0.79rem;"><b>S/R:</b> ₹{d["sup"]:,.2f} / ₹{d["res"]:,.2f}</div>'
         f'</div>'
     )
     st.markdown(html, unsafe_allow_html=True)
 
 ist = pytz.timezone("Asia/Kolkata")
-st.title("F&O + CoinDCX Crypto (₹ INR) Trade Scanner")
+st.title("F&O + CoinDCX (₹) Trade Boxes")
 
 c1, c2, c3 = st.columns([1, 1, 2])
 with c1:
@@ -413,59 +374,48 @@ with c3:
     min_inr = st.number_input("CoinDCX Min Budget (₹)", min_value=100, max_value=100000, value=100, step=50)
 
 @st.fragment(run_every=45 if auto_refresh else None)
-def render_scanner():
+def run_dashboard():
     now_str = datetime.now(ist).strftime("%d %b %Y | %I:%M:%S %p IST")
     usd_inr = get_usd_inr()
-    st.caption(f"Last Check: {now_str} | USD/INR Rate: ₹{usd_inr:.2f} | Vertical Scroll: 1m → 5m → 15m → 30m → 1d")
+    st.caption(f"{now_str} | USD/INR: ₹{usd_inr:.2f} | Scroll: 1m → 5m → 15m → 30m → 1d")
 
     tab_fno, tab_crypto = st.tabs([
-        "1️⃣ F&O Indices (Nifty • Bank Nifty • Sensex)",
-        "2️⃣ Crypto Market — CoinDCX (₹ INR)"
+        "F&O (Nifty • Bank Nifty • Sensex)",
+        "Crypto — CoinDCX (₹)"
     ])
 
-    # --- TAB 1: F&O VERTICAL SCROLL (1m -> 5m -> 15m -> 30m -> 1d) ---
     with tab_fno:
         for tf_code, tf_label, period, interval, lookback in TIMEFRAMES:
-            st.markdown(f'<div class="tf-header">{tf_label} Timeframe ({tf_code.upper()})</div>', unsafe_allow_html=True)
-            found = []
+            st.markdown(f'<div class="tf-bar">{tf_label} ({tf_code.upper()})</div>', unsafe_allow_html=True)
+            items = []
             for name, info in FNO_INDICES.items():
-                item = scan_market(info["symbol"], period, interval, lookback, is_crypto=False, step=info["step"], mult=1.0)
-                if item:
-                    found.append((name, item))
-            if found:
-                cols = st.columns(min(3, len(found)))
-                for idx, (name, item) in enumerate(found):
+                d = scan_market(info["symbol"], period, interval, lookback, is_crypto=False, step=info["step"], mult=1.0)
+                if d:
+                    items.append((name, d))
+            if items:
+                cols = st.columns(min(3, len(items)))
+                for idx, (name, d) in enumerate(items):
                     with cols[idx % len(cols)]:
-                        render_trade_box(name, tf_label, item)
+                        render_compact_box(name, tf_label, d)
             else:
-                st.markdown(
-                    f'<div class="no-trade-line">{tf_label}: Abhi F&O mein koi confirmed trade setup nahi bana hai.</div>',
-                    unsafe_allow_html=True,
-                )
+                st.markdown(f'<div class="empty-txt">{tf_label}: Koi trade setup nahi.</div>', unsafe_allow_html=True)
 
-    # --- TAB 2: CRYPTO MARKET IN INR (COINDCX) VERTICAL SCROLL (1m -> 5m -> 15m -> 30m -> 1d) ---
     with tab_crypto:
         for tf_code, tf_label, period, interval, lookback in TIMEFRAMES:
-            st.markdown(f'<div class="tf-header">{tf_label} Timeframe ({tf_code.upper()}) — CoinDCX ₹</div>', unsafe_allow_html=True)
-            c_found = []
+            st.markdown(f'<div class="tf-bar">{tf_label} ({tf_code.upper()}) — CoinDCX ₹</div>', unsafe_allow_html=True)
+            c_items = []
             for cname, cinfo in CRYPTO_COINS.items():
-                c_item = scan_market(cinfo["symbol"], period, interval, lookback, is_crypto=True, mult=usd_inr)
-                if c_item:
-                    qty = min_inr / c_item["price"] if c_item["price"] > 0 else 0.0
-                    extra = (
-                        f'<br><b>CoinDCX ₹{min_inr} Qty:</b> ~{qty:.6f} units &nbsp;|&nbsp; '
-                        f'<b>Focus:</b> {cinfo["role"]}'
-                    )
-                    c_found.append((cname, c_item, extra))
-            if c_found:
-                cols = st.columns(min(3, len(c_found)))
-                for idx, (cname, c_item, extra) in enumerate(c_found):
+                d = scan_market(cinfo["symbol"], period, interval, lookback, is_crypto=True, mult=usd_inr)
+                if d:
+                    qty = min_inr / d["price"] if d["price"] > 0 else 0.0
+                    extra = f"<br><b>₹{min_inr} Qty:</b> ~{qty:.6f}"
+                    c_items.append((cname, d, extra))
+            if c_items:
+                cols = st.columns(min(3, len(c_items)))
+                for idx, (cname, d, extra) in enumerate(c_items):
                     with cols[idx % len(cols)]:
-                        render_trade_box(cname, tf_label, c_item, crypto_extra=extra)
+                        render_compact_box(cname, tf_label, d, extra_line=extra)
             else:
-                st.markdown(
-                    f'<div class="no-trade-line">{tf_label}: Abhi CoinDCX coins mein koi confirmed trade setup nahi bana hai.</div>',
-                    unsafe_allow_html=True,
-                )
+                st.markdown(f'<div class="empty-txt">{tf_label}: Koi trade setup nahi.</div>', unsafe_allow_html=True)
 
-render_scanner()
+run_dashboard()
