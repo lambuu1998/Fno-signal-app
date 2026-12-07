@@ -211,6 +211,8 @@ def analyze_tf(candles, macro_bias):
     return {"e9": e9, "e21": e21, "rsi": rsi, "atr": atr, "adx": adx, "s1": s1, "s2": s2, "r1": r1, "r2": r2, "fib618": fib618, "votes": votes, "bull": bull, "bear": bear, "sig": sig}
 
 
+if "selected_asset" not in st.session_state:
+    st.session_state.selected_asset = "NIFTY"
 if "trades" not in st.session_state:
     st.session_state.trades = {}
     st.session_state.wins = 0
@@ -388,27 +390,64 @@ def render_live_terminal():
                 f"<div style='margin-top:8px;'>{pills}</div></div>"
             )
             st.markdown(card_html, unsafe_allow_html=True)
+            is_sel = st.session_state.selected_asset == aid
+            btn_label = f"✅ Viewing {a['name']}" if is_sel else f"📊 Inspect {a['name']}"
+            if st.button(btn_label, key=f"sel_btn_{aid}", use_container_width=True, type="primary" if is_sel else "secondary"):
+                st.session_state.selected_asset = aid
+                st.rerun()
 
-    # MTF Breakdown + 12 Pro Indicators + Live Log
-    sel_id = st.selectbox("Inspect Multi-Timeframe Matrix & 12 Pro Indicators:", [a["id"] for a in ASSETS], label_visibility="collapsed")
+    # Focused Trade Plan + Crisp Explanation + Call/Put Setup for Clicked Market
+    sel_id = st.session_state.selected_asset
+    sel_asset = next(x for x in ASSETS if x["id"] == sel_id)
     sel_res = results.get(sel_id, {})
     if "tfs" in sel_res:
-        c_left, c_right = st.columns([1.4, 1])
+        a1 = sel_res["tfs"]["1m"]
+        tr = sel_res["trade"]
+        spot = sel_res["spot"]
+        atm = round(spot / sel_asset["step"]) * sel_asset["step"]
+        ce_label = f"LONG {sel_id}" if sel_asset["crypto"] else f"{sel_id} {atm} CE (Call Buy)"
+        pe_label = f"SHORT {sel_id}" if sel_asset["crypto"] else f"{sel_id} {atm} PE (Put Buy)"
+
+        trend_txt = "Bullish (EMA 9 > 21)" if a1["e9"] > a1["e21"] else "Bearish (EMA 9 < 21)"
+        adx_txt = f"Strong Trend (ADX {a1['adx']:.1f})" if a1["adx"] >= 20 else f"Sideways/Weak (ADX {a1['adx']:.1f} — Wait)"
+        action_txt = f"🟢 {tr['label']}" if (tr and tr["dir"] == "BUY") else (f"🔴 {tr['label']}" if tr else "⏳ Wait for 4/5 TF Alignment")
+
+        plan_html = (
+            f"<div style='background:#0f172a;border:1px solid #334155;border-radius:12px;padding:12px 14px;margin:8px 0;'>"
+            f"<div style='display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;'>"
+            f"<div style='font-size:15px;font-weight:800;color:#fff;'>🎯 {sel_asset['name']} Active Trade Plan: <span style='color:#38bdf8;'>{action_txt}</span></div>"
+            f"<div class='qp-mono' style='font-size:12px;color:#94a3b8;'>Spot: <b style='color:#fff;'>{sel_asset['cur']}{spot:,.2f}</b> · Confluence: <b style='color:#34d399;'>{sel_res['bull']}/5 Bull</b> / <b style='color:#fb7185;'>{sel_res['bear']}/5 Bear</b></div>"
+            f"</div>"
+            f"<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-top:10px;font-size:12px;'>"
+            f"<div style='background:#060913;border:1px solid #1e293b;border-radius:8px;padding:8px;'>"
+            f"<div style='color:#38bdf8;font-weight:700;margin-bottom:3px;'>⚡ Why This Trade?</div>"
+            f"<div style='color:#cbd5e1;line-height:1.45;'>• <b>Trend:</b> {trend_txt}<br>• <b>Momentum:</b> {adx_txt} · RSI {a1['rsi']:.1f}<br>• <b>Key Zone:</b> S1 {a1['s1']:,.1f} | R1 {a1['r1']:,.1f}</div>"
+            f"</div>"
+            f"<div style='background:rgba(6,78,59,0.28);border:1px solid #059669;border-radius:8px;padding:8px;'>"
+            f"<div style='color:#34d399;font-weight:700;margin-bottom:3px;'>📈 Call / Buy Setup ({ce_label})</div>"
+            f"<div class='qp-mono' style='color:#e2e8f0;font-size:11px;line-height:1.45;'>Buy Above: <b>{a1['r1']:,.2f}</b><br>Target: <b>{a1['r2']:,.2f}</b> | SL: <b>{a1['s1']:,.2f}</b></div>"
+            f"</div>"
+            f"<div style='background:rgba(127,29,29,0.28);border:1px solid #dc2626;border-radius:8px;padding:8px;'>"
+            f"<div style='color:#fb7185;font-weight:700;margin-bottom:3px;'>📉 Put / Sell Setup ({pe_label})</div>"
+            f"<div class='qp-mono' style='color:#e2e8f0;font-size:11px;line-height:1.45;'>Sell/PE Below: <b>{a1['s1']:,.2f}</b><br>Target: <b>{a1['s2']:,.2f}</b> | SL: <b>{a1['r1']:,.2f}</b></div>"
+            f"</div></div></div>"
+        )
+        st.markdown(plan_html, unsafe_allow_html=True)
+
+        c_left, c_right = st.columns([1.35, 1])
         with c_left:
             rows = []
             for tf_l, _, _ in TIMEFRAMES:
                 d = sel_res["tfs"].get(tf_l)
                 if d:
-                    rows.append({"TF": tf_l, "Trend": "▲ Bull" if d["e9"] > d["e21"] else "▼ Bear", "Support S1/S2": f"{d['s1']:,.1f} / {d['s2']:,.1f}", "Resist R1/R2": f"{d['r1']:,.1f} / {d['r2']:,.1f}", "Fib 0.618": f"{d['fib618']:,.1f}", "RSI": f"{d['r' if 'r' in d else 'rsi']:.1f}", "ADX": f"{d['adx']:.1f}", "Signal": d["sig"]})
+                    rows.append({"TF": tf_l, "Trend": "▲ Bull" if d["e9"] > d["e21"] else "▼ Bear", "Support S1/S2": f"{d['s1']:,.1f} / {d['s2']:,.1f}", "Resist R1/R2": f"{d['r1']:,.1f} / {d['r2']:,.1f}", "Fib 0.618": f"{d['fib618']:,.1f}", "RSI": f"{d['rsi']:.1f}", "ADX": f"{d['adx']:.1f}", "Signal": d["sig"]})
             st.dataframe(rows, use_container_width=True, hide_index=True)
         with c_right:
-            a1 = sel_res["tfs"]["1m"]
             ind_parts = []
             for n, val, v in a1["votes"]:
                 bcol = "#10b981" if v == 1 else ("#ef4444" if v == -1 else "#334155")
                 ind_parts.append(f"<div style='padding:4px 8px;border-radius:6px;border:1px solid {bcol};background:rgba(15,23,42,0.8);display:flex;justify-content:space-between;font-size:11px;'><span>{n}</span><b class='qp-mono'>{val}</b></div>")
-            ind_html = "".join(ind_parts)
-            st.markdown(f"<div style='display:grid;grid-template-columns:1fr 1fr;gap:5px;'>{ind_html}</div>", unsafe_allow_html=True)
+            st.markdown(f"<div style='display:grid;grid-template-columns:1fr 1fr;gap:5px;'>{''.join(ind_parts)}</div>", unsafe_allow_html=True)
             if st.session_state.logs:
                 st.caption(" · ".join(st.session_state.logs[:3]))
 
