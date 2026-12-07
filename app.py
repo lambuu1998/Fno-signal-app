@@ -362,33 +362,32 @@ def render_live_terminal():
             if tr:
                 span = abs(tr["t2"] - tr["sl"]) or 1
                 pct = max(0, min(100, ((spot - tr["sl"]) if tr["dir"] == "BUY" else (tr["sl"] - spot)) / span * 100))
-                tr_html = f"""
-                <div style='margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);font-size:12px;'>
-                  <div style='display:flex;justify-content:space-between;font-weight:700;'>
-                    <span style='color:#38bdf8;'>{tr['label']}</span>
-                    <span class='qp-mono' style='color:{"#34d399" if tr["pnl"]>=0 else "#fb7185"};'>{a['cur']}{tr['pnl']:+,}</span>
-                  </div>
-                  <div class='qp-mono' style='display:flex;justify-content:space-between;font-size:10px;margin-top:4px;background:rgba(2,6,23,0.65);padding:4px 6px;border-radius:6px;'>
-                    <span><b style='color:#fb7185;'>SL:</b> {tr['sl']:,.2f}</span>
-                    <span><b style='color:#34d399;'>T1:</b> {tr['t1']:,.2f}</span>
-                    <span><b style='color:#6ee7b7;'>T2:</b> {tr['t2']:,.2f}</span>
-                  </div>
-                  <div style='width:100%;height:5px;background:#020617;border-radius:4px;margin-top:5px;overflow:hidden;'>
-                    <div style='width:{pct:.0f}%;height:100%;background:linear-gradient(90deg,#ef4444,#38bdf8,#10b981);'></div>
-                  </div>
-                </div>"""
+                pnl_col = "#34d399" if tr["pnl"] >= 0 else "#fb7185"
+                tr_html = (
+                    f"<div style='margin-top:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.2);font-size:12px;'>"
+                    f"<div style='display:flex;justify-content:space-between;font-weight:700;'>"
+                    f"<span style='color:#38bdf8;'>{tr['label']}</span>"
+                    f"<span class='qp-mono' style='color:{pnl_col};'>{a['cur']}{tr['pnl']:+,}</span></div>"
+                    f"<div class='qp-mono' style='display:flex;justify-content:space-between;font-size:10px;margin-top:4px;background:rgba(2,6,23,0.65);padding:4px 6px;border-radius:6px;'>"
+                    f"<span><b style='color:#fb7185;'>SL:</b> {tr['sl']:,.2f}</span>"
+                    f"<span><b style='color:#34d399;'>T1:</b> {tr['t1']:,.2f}</span>"
+                    f"<span><b style='color:#6ee7b7;'>T2:</b> {tr['t2']:,.2f}</span></div>"
+                    f"<div style='width:100%;height:5px;background:#020617;border-radius:4px;margin-top:5px;overflow:hidden;'>"
+                    f"<div style='width:{pct:.0f}%;height:100%;background:linear-gradient(90deg,#ef4444,#38bdf8,#10b981);'></div>"
+                    f"</div></div>"
+                )
 
-            st.markdown(f"""
-            <div class='{cls}'>
-              <div style='display:flex;justify-content:space-between;align-items:center;'>
-                <span style='font-weight:700;font-size:13px;color:#fff;'>{a['name']} <span style='font-size:9px;color:#94a3b8;'>{res['src']}</span></span>
-                <span style='font-size:10px;font-weight:800;padding:2px 6px;border-radius:4px;background:rgba(2,6,23,0.8);color:#e2e8f0;'>{badge}</span>
-              </div>
-              <div class='qp-mono' style='font-size:21px;font-weight:800;color:#fff;margin-top:4px;'>{a['cur']}{spot:,.2f}</div>
-              <div class='qp-mono' style='font-size:11px;color:{chg_col};'>{chg:+,.2f} ({chg_pct:+.2f}%)</div>
-              {tr_html}
-              <div style='margin-top:8px;'>{pills}</div>
-            </div>""", unsafe_allow_html=True)
+            card_html = (
+                f"<div class='{cls}'>"
+                f"<div style='display:flex;justify-content:space-between;align-items:center;'>"
+                f"<span style='font-weight:700;font-size:13px;color:#fff;'>{a['name']} <span style='font-size:9px;color:#94a3b8;'>{res['src']}</span></span>"
+                f"<span style='font-size:10px;font-weight:800;padding:2px 6px;border-radius:4px;background:rgba(2,6,23,0.8);color:#e2e8f0;'>{badge}</span></div>"
+                f"<div class='qp-mono' style='font-size:21px;font-weight:800;color:#fff;margin-top:4px;'>{a['cur']}{spot:,.2f}</div>"
+                f"<div class='qp-mono' style='font-size:11px;color:{chg_col};'>{chg:+,.2f} ({chg_pct:+.2f}%)</div>"
+                f"{tr_html}"
+                f"<div style='margin-top:8px;'>{pills}</div></div>"
+            )
+            st.markdown(card_html, unsafe_allow_html=True)
 
     # MTF Breakdown + 12 Pro Indicators + Live Log
     sel_id = st.selectbox("Inspect Multi-Timeframe Matrix & 12 Pro Indicators:", [a["id"] for a in ASSETS], label_visibility="collapsed")
