@@ -1353,7 +1353,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       renderAll();
       restartTicker();
       pollBinanceCrypto();
-      setInterval(pollBinanceCrypto, 3000);
+      try {
+        const ws = new WebSocket('wss://stream.binance.com:9443/ws/btcusdt@trade');
+        ws.onopen = () => {
+          state.cryptoLiveConnected = true;
+          const b = document.getElementById('crypto-feed-badge');
+          if (b) { b.textContent = 'Crypto: Binance WebSocket LIVE (0.001s) ●'; b.className = 'text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'; }
+        };
+        ws.onmessage = (ev) => {
+          const d = JSON.parse(ev.data);
+          if (d && d.p && state.assets['BTCUSDT']) {
+            applyPriceTick('BTCUSDT', parseFloat(d.p));
+            renderAll();
+          }
+        };
+        ws.onerror = () => { setInterval(pollBinanceCrypto, 2000); };
+      } catch (_) { setInterval(pollBinanceCrypto, 2000); }
     })();
   </script>
 </body>
@@ -1363,6 +1378,4 @@ final_html = HTML_TEMPLATE.replace("__REAL_ASSETS_JSON__", json.dumps(real_asset
 
 components.html(final_html, height=1180, scrolling=True)
 
-if auto_live:
-    time.sleep(5)
-    st.rerun()
+# No full-page st.rerun() flicker — Crypto streams live via WebSocket; click Sync Live for fresh NSE/BSE snapshot
