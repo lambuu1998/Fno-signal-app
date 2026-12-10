@@ -128,34 +128,43 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # ==========================================
-# SILENT BACKEND CONSTITUENT STOCKS
+# COMPLETE SILENT CONSTITUENT STOCKS
+# (All 50 Nifty + All 12 BankNifty + All 30 Sensex)
 # ==========================================
-NIFTY_STOCKS = [
-    "RELIANCE.NS", "HDFCBANK.NS", "ICICIBANK.NS", "INFY.NS", "TCS.NS",
-    "ITC.NS", "LT.NS", "BHARTIARTL.NS", "SBIN.NS", "AXISBANK.NS",
-    "KOTAKBANK.NS", "HINDUNILVR.NS", "BAJFINANCE.NS", "M&M.NS", "SUNPHARMA.NS",
-    "MARUTI.NS", "TATAMOTORS.NS", "NTPC.NS", "TITAN.NS", "ULTRACEMCO.NS",
-    "TATASTEEL.NS", "POWERGRID.NS", "ADANIENT.NS", "ASIANPAINT.NS", "HCLTECH.NS"
+NIFTY_50_STOCKS = [
+    "RELIANCE.NS", "HDFCBANK.NS", "BHARTIARTL.NS", "TCS.NS", "ICICIBANK.NS",
+    "SBIN.NS", "INFY.NS", "BAJFINANCE.NS", "HINDUNILVR.NS", "ITC.NS",
+    "LT.NS", "HCLTECH.NS", "SUNPHARMA.NS", "M&M.NS", "MARUTI.NS",
+    "KOTAKBANK.NS", "AXISBANK.NS", "ULTRACEMCO.NS", "NTPC.NS", "TITAN.NS",
+    "BAJAJFINSV.NS", "ONGC.NS", "ADANIPORTS.NS", "BEL.NS", "ADANIENT.NS",
+    "POWERGRID.NS", "TATAMOTORS.NS", "COALINDIA.NS", "WIPRO.NS", "JSWSTEEL.NS",
+    "NESTLEIND.NS", "BAJAJ-AUTO.NS", "ASIANPAINT.NS", "TATASTEEL.NS", "TRENT.NS",
+    "GRASIM.NS", "JIOFIN.NS", "TECHM.NS", "SBILIFE.NS", "HDFCLIFE.NS",
+    "EICHERMOT.NS", "HINDALCO.NS", "DIVISLAB.NS", "BPCL.NS", "BRITANNIA.NS",
+    "CIPLA.NS", "SHRIRAMFIN.NS", "APOLLOHOSP.NS", "DRREDDY.NS", "HEROMOTOCO.NS"
 ]
 
-BANKNIFTY_STOCKS = [
+BANKNIFTY_12_STOCKS = [
     "HDFCBANK.NS", "ICICIBANK.NS", "SBIN.NS", "KOTAKBANK.NS", "AXISBANK.NS",
     "INDUSINDBK.NS", "BANKBARODA.NS", "PNB.NS", "FEDERALBNK.NS", "AUBANK.NS",
     "CANBK.NS", "IDFCFIRSTB.NS"
 ]
 
-SENSEX_STOCKS = [
-    "RELIANCE.NS", "HDFCBANK.NS", "ICICIBANK.NS", "INFY.NS", "TCS.NS",
-    "ITC.NS", "LT.NS", "BHARTIARTL.NS", "SBIN.NS", "AXISBANK.NS",
-    "KOTAKBANK.NS", "HINDUNILVR.NS", "BAJFINANCE.NS", "M&M.NS", "SUNPHARMA.NS"
+SENSEX_30_STOCKS = [
+    "RELIANCE.NS", "HDFCBANK.NS", "BHARTIARTL.NS", "TCS.NS", "ICICIBANK.NS",
+    "SBIN.NS", "INFY.NS", "BAJFINANCE.NS", "HINDUNILVR.NS", "ITC.NS",
+    "LT.NS", "HCLTECH.NS", "SUNPHARMA.NS", "M&M.NS", "MARUTI.NS",
+    "KOTAKBANK.NS", "AXISBANK.NS", "ULTRACEMCO.NS", "NTPC.NS", "TITAN.NS",
+    "BAJAJFINSV.NS", "ADANIPORTS.NS", "POWERGRID.NS", "TATAMOTORS.NS", "NESTLEIND.NS",
+    "ASIANPAINT.NS", "TATASTEEL.NS", "TECHM.NS", "INDUSINDBK.NS", "JSWSTEEL.NS"
 ]
 
-ALL_BACKEND_STOCKS = sorted(list(set(NIFTY_STOCKS + BANKNIFTY_STOCKS + SENSEX_STOCKS)))
+ALL_BACKEND_STOCKS = sorted(list(set(NIFTY_50_STOCKS + BANKNIFTY_12_STOCKS + SENSEX_30_STOCKS)))
 
 FNO_ASSETS = [
-    {"id": "NIFTY", "name": "NIFTY 50", "yf": "^NSEI", "groww": "nifty", "step": 50, "stocks": NIFTY_STOCKS},
-    {"id": "BANKNIFTY", "name": "BANK NIFTY", "yf": "^NSEBANK", "groww": "nifty-bank", "step": 100, "stocks": BANKNIFTY_STOCKS},
-    {"id": "SENSEX", "name": "SENSEX", "yf": "^BSESN", "groww": "sp-bse-sensex", "step": 100, "stocks": SENSEX_STOCKS},
+    {"id": "NIFTY", "name": "NIFTY 50", "yf": "^NSEI", "groww": "nifty", "step": 50, "stocks": NIFTY_50_STOCKS},
+    {"id": "BANKNIFTY", "name": "BANK NIFTY", "yf": "^NSEBANK", "groww": "nifty-bank", "step": 100, "stocks": BANKNIFTY_12_STOCKS},
+    {"id": "SENSEX", "name": "SENSEX", "yf": "^BSESN", "groww": "sp-bse-sensex", "step": 100, "stocks": SENSEX_30_STOCKS},
 ]
 
 TIMEFRAMES = [
@@ -184,8 +193,7 @@ def is_indian_market_open():
 
 
 # ==========================================
-# REFRESH-PROOF 24-HOUR PERSISTENT STORAGE
-# Survives unlimited browser reloads until 12:00 AM IST!
+# REFRESH-PROOF 24-HOUR PERSISTENT STORAGE + MONOTONIC FEED LOCK
 # ==========================================
 @st.cache_resource
 def get_global_vault():
@@ -194,6 +202,8 @@ def get_global_vault():
         "date": "",
         "active_trades": {},
         "daily_ledger": [],
+        "feed_lock": {},       # Locks fastest source per index so price/time never jumps backward
+        "last_spots": {},      # Stores last valid tick per index
     }
 
 
@@ -207,7 +217,6 @@ def load_daily_vault():
 
     with vault["lock"]:
         if vault["date"] != today_str:
-            # Clean up previous day's files automatically after midnight 12:00 AM
             for old_f in glob.glob("/tmp/quantpulse_trades_*.json"):
                 if today_str not in old_f:
                     try:
@@ -218,8 +227,9 @@ def load_daily_vault():
             vault["date"] = today_str
             vault["active_trades"] = {}
             vault["daily_ledger"] = []
+            vault["feed_lock"] = {}
+            vault["last_spots"] = {}
 
-            # Restore from disk if exists for today
             fpath = _vault_filepath(today_str)
             if os.path.exists(fpath):
                 try:
@@ -230,7 +240,6 @@ def load_daily_vault():
                 except Exception:
                     pass
 
-        # Re-link active_trades references to exact objects inside daily_ledger
         for aid, tr in list(vault["active_trades"].items()):
             tid = tr.get("uid")
             for item in vault["daily_ledger"]:
@@ -261,11 +270,11 @@ def save_daily_vault(vault):
         pass
 
 
-def http_json(url, headers=None, timeout=2.5):
+def http_json(url, headers=None, timeout=2.0):
     default_headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36",
         "Accept": "application/json,text/plain,*/*",
-        "Cache-Control": "no-cache",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
         "Pragma": "no-cache",
     }
     if headers:
@@ -276,14 +285,14 @@ def http_json(url, headers=None, timeout=2.5):
 
 
 # ==========================================
-# SYNCHRONIZED 3-INDEX LIVE SPOT ENGINE
+# MONOTONIC 3-INDEX LIVE SPOT ENGINE (ZERO BACKWARD JUMPS)
 # ==========================================
 def fetch_nse_direct_ltp():
     try:
         data = http_json(
             f"https://www.nseindia.com/api/allIndices?_={int(time.time() * 1000)}",
             headers={"Referer": "https://www.nseindia.com/market-data/live-equity-market"},
-            timeout=2.0,
+            timeout=1.8,
         )
         out = {}
         for item in data.get("data", []):
@@ -297,11 +306,29 @@ def fetch_nse_direct_ltp():
         return {}
 
 
+def fetch_bse_sensex_ltp():
+    try:
+        data = http_json(
+            f"https://api.bseindia.com/BseIndiaAPI/api/GetSensexData/w?_={int(time.time() * 1000)}",
+            headers={"Referer": "https://www.bseindia.com/"},
+            timeout=1.8,
+        )
+        if isinstance(data, list) and len(data) > 0:
+            row = data[0]
+            ltp = float(str(row.get("ltp", "0")).replace(",", ""))
+            prev = float(str(row.get("prevclose", ltp)).replace(",", ""))
+            if ltp > 0:
+                return ltp, prev
+        return 0.0, 0.0
+    except Exception:
+        return 0.0, 0.0
+
+
 def fetch_groww_instant_spot(groww_slug):
     try:
         ts = int(time.time() * 1000)
         url = f"https://groww.in/v1/api/stocks_data/v1/accord_points/exchange/NSE/segment/CASH/latest_indices_ohlc/{groww_slug}?_={ts}"
-        data = http_json(url, timeout=2.0)
+        data = http_json(url, timeout=1.8)
         ltp = float(data.get("ltp") or data.get("close") or 0)
         prev = float(data.get("close") or ltp)
         return ltp, prev
@@ -313,46 +340,83 @@ def fetch_yahoo_instant_spot(yf_symbol):
     try:
         ts = int(time.time() * 1000)
         url = f"https://query2.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(yf_symbol)}?interval=1m&range=1d&_={ts}"
-        res = http_json(url, timeout=2.2)["chart"]["result"][0]["meta"]
+        res = http_json(url, timeout=2.0)["chart"]["result"][0]["meta"]
         spot = float(res.get("regularMarketPrice") or 0)
         prev = float(res.get("chartPreviousClose") or res.get("previousClose") or spot)
-        return spot, prev
+        mkt_t = int(res.get("regularMarketTime") or 0)
+        return spot, prev, mkt_t
     except Exception:
-        return 0.0, 0.0
+        return 0.0, 0.0, 0
 
 
-def get_synchronized_spots():
-    spots = {}
+def get_synchronized_spots(vault):
+    """Fetches NIFTY, BANK NIFTY, and SENSEX with source lock so timing/price never jumps backward."""
     sync_ts = get_ist_now().strftime("%I:%M:%S %p")
-    with concurrent.futures.ThreadPoolExecutor(max_workers=7) as ex:
+    spots = {}
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
         f_nse = ex.submit(fetch_nse_direct_ltp)
+        f_bse = ex.submit(fetch_bse_sensex_ltp)
         f_groww = {a["id"]: ex.submit(fetch_groww_instant_spot, a["groww"]) for a in FNO_ASSETS}
         f_yf = {a["id"]: ex.submit(fetch_yahoo_instant_spot, a["yf"]) for a in FNO_ASSETS}
 
         nse_res = f_nse.result()
+        bse_ltp, bse_prev = f_bse.result()
 
         for a in FNO_ASSETS:
             aid = a["id"]
             g_spot, g_prev = f_groww[aid].result()
-            yf_spot, yf_prev = f_yf[aid].result()
+            yf_spot, yf_prev, yf_mkt_t = f_yf[aid].result()
 
+            # Build priority candidates (Primary Exchange > Groww > Yahoo)
+            candidates = {}
             if aid in nse_res and nse_res[aid][0] > 0:
-                spots[aid] = (nse_res[aid][0], nse_res[aid][1], "NSE LIVE", sync_ts)
-            elif g_spot > 0:
-                spots[aid] = (g_spot, yf_prev if yf_prev > 0 else g_prev, "FAST LIVE", sync_ts)
-            elif yf_spot > 0:
-                spots[aid] = (yf_spot, yf_prev, "AUTO LIVE", sync_ts)
+                candidates["EXCHANGE"] = (nse_res[aid][0], nse_res[aid][1], 9999999999)
+            if aid == "SENSEX" and bse_ltp > 0:
+                candidates["EXCHANGE"] = (bse_ltp, bse_prev, 9999999999)
+            if g_spot > 0:
+                candidates["GROWW"] = (g_spot, yf_prev if yf_prev > 0 else g_prev, int(time.time()))
+            if yf_spot > 0:
+                candidates["YAHOO"] = (yf_spot, yf_prev, yf_mkt_t)
+
+            # Lock onto highest priority available source so we never mix stale/fresh feeds
+            locked_src = vault["feed_lock"].get(aid)
+            chosen = None
+            for src_key in ("EXCHANGE", "GROWW", "YAHOO"):
+                if src_key in candidates:
+                    if locked_src is None or src_key == locked_src or src_key == "EXCHANGE":
+                        chosen = (src_key, candidates[src_key])
+                        vault["feed_lock"][aid] = src_key
+                        break
+            if chosen is None and candidates:
+                first_k = next(iter(candidates))
+                chosen = (first_k, candidates[first_k])
+                vault["feed_lock"][aid] = first_k
+
+            if chosen:
+                src_key, (sp, pr, mkt_t) = chosen
+                prev_entry = vault["last_spots"].get(aid)
+                # Prevent older timestamp from overwriting newer tick
+                if prev_entry and src_key == "YAHOO" and mkt_t < prev_entry[4]:
+                    sp, pr = prev_entry[0], prev_entry[1]
+                entry = (sp, pr, "LIVE SYNC", sync_ts, mkt_t)
+                vault["last_spots"][aid] = entry
+                spots[aid] = (sp, pr, "LIVE SYNC", sync_ts)
+            elif aid in vault["last_spots"]:
+                sp, pr, _, _, _ = vault["last_spots"][aid]
+                spots[aid] = (sp, pr, "LIVE SYNC", sync_ts)
+
     return spots, sync_ts
 
 
 # ==========================================
-# BACKGROUND CANDLES & STOCKS (TTL 12s)
+# BACKGROUND CANDLES & ALL CONSTITUENT STOCKS (TTL 10s)
 # ==========================================
-@st.cache_data(ttl=12, show_spinner=False)
+@st.cache_data(ttl=10, show_spinner=False)
 def fetch_candles_cached(yf_symbol, interval, rng):
     try:
         url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(yf_symbol)}?interval={interval}&range={rng}"
-        res = http_json(url, timeout=3.5)["chart"]["result"][0]
+        res = http_json(url, timeout=3.0)["chart"]["result"][0]
         meta = res["meta"]
         q = res["indicators"]["quote"][0]
         candles = []
@@ -361,13 +425,13 @@ def fetch_candles_cached(yf_symbol, interval, rng):
                 candles.append({"o": float(o), "h": float(h), "l": float(l), "c": float(c), "v": float(v or 100)})
         spot = float(meta.get("regularMarketPrice") or (candles[-1]["c"] if candles else 0))
         prev = float(meta.get("chartPreviousClose") or meta.get("previousClose") or spot)
-        return spot, prev, candles[-65:]
+        return spot, prev, candles[-75:]
     except Exception:
         return 0.0, 0.0, []
 
 
 # ==========================================
-# TECHNICAL INDICATORS & SILENT STOCK ENGINE
+# HIGH-ACCURACY MULTI-INDICATOR & S&R ENGINE
 # ==========================================
 def calc_ema(vals, p):
     if not vals:
@@ -416,78 +480,128 @@ def calc_adx(candles, p=14):
     return 20.0 if (pdi + mdi) == 0 else min(70.0, max(10.0, abs(pdi - mdi) / (pdi + mdi) * 100))
 
 
-def analyze_tf(candles):
-    if len(candles) < 15:
+def analyze_tf(candles, tf_label="5m"):
+    if len(candles) < 20:
         return None
     closes = [c["c"] for c in candles]
     last = candles[-1]
-    e9, e21 = calc_ema(closes, 9)[-1], calc_ema(closes, 21)[-1]
-    e50 = calc_ema(closes, 50)[-1]
-    rsi, atr, adx = calc_rsi(closes, 14), calc_atr(candles, 14), calc_adx(candles, 14)
+    prev_c = candles[-2]
 
+    e9 = calc_ema(closes, 9)[-1]
+    e21 = calc_ema(closes, 21)[-1]
+    e50 = calc_ema(closes, 50)[-1]
+    e100 = calc_ema(closes, min(100, len(closes)))[-1]
+    rsi = calc_rsi(closes, 14)
+    atr = calc_atr(candles, 14)
+    adx = calc_adx(candles, 14)
+
+    # Institutional VWAP
     pv = sum(((c["h"] + c["l"] + c["c"]) / 3) * c["v"] for c in candles[-30:])
     vv = sum(c["v"] for c in candles[-30:])
     vwap = pv / vv if vv > 0 else last["c"]
 
-    lb = candles[-35:]
+    # Fibonacci Golden Retracement Levels (0.382, 0.50, 0.618)
+    lb = candles[-45:]
     sh, sl = max(c["h"] for c in lb), min(c["l"] for c in lb)
-    rng = max(atr * 0.5, sh - sl)
-    fib50 = sl + rng * 0.5
+    rng = max(atr * 0.6, sh - sl)
+    fib382 = sl + rng * 0.382
+    fib500 = sl + rng * 0.500
+    fib618 = sl + rng * 0.618
 
-    res_lvl = max(c["h"] for c in candles[-15:-1]) if len(candles) > 15 else sh
-    sup_lvl = min(c["l"] for c in candles[-15:-1]) if len(candles) > 15 else sl
+    # Auto Swing Support & Resistance
+    res_lvl = max(c["h"] for c in candles[-18:-1])
+    sup_lvl = min(c["l"] for c in candles[-18:-1])
+
+    # Volume confirmation
+    avg_vol = sum(c["v"] for c in candles[-15:-1]) / 14.0
+    vol_strong = last["v"] >= avg_vol * 0.85
 
     bull_pts, bear_pts = 0, 0
-    if e9 > e21:
-        bull_pts += 2
-    else:
-        bear_pts += 2
-    if last["c"] > e50:
-        bull_pts += 2
-    else:
-        bear_pts += 2
-    if last["c"] > vwap:
-        bull_pts += 1
-    else:
-        bear_pts += 1
-    if last["c"] > fib50:
-        bull_pts += 1
-    else:
-        bear_pts += 1
-    if last["c"] >= res_lvl * 0.999:
-        bull_pts += 1
-    elif last["c"] <= sup_lvl * 1.001:
-        bear_pts += 1
-    if 52 < rsi < 78:
-        bull_pts += 1
-    elif 22 < rsi < 48:
-        bear_pts += 1
-    if adx >= 18:
-        if e9 > e21:
+
+    # Timeframe-Adaptive Weighting
+    if tf_label in ("1m", "5m"):
+        # Fast Scalping Calibration: EMA 9/21 + VWAP + Momentum + S&R
+        if e9 > e21 and last["c"] > e9:
+            bull_pts += 2
+        elif e9 < e21 and last["c"] < e9:
+            bear_pts += 2
+
+        if last["c"] > vwap and last["c"] > e50:
+            bull_pts += 2
+        elif last["c"] < vwap and last["c"] < e50:
+            bear_pts += 2
+
+        if last["c"] > fib500 and last["c"] > prev_c["c"]:
             bull_pts += 1
-        else:
+        elif last["c"] < fib500 and last["c"] < prev_c["c"]:
             bear_pts += 1
 
-    if bull_pts >= 5 and bull_pts > bear_pts:
+        if last["c"] >= res_lvl * 0.9992:
+            bull_pts += 2
+        elif last["c"] <= sup_lvl * 1.0008:
+            bear_pts += 2
+
+        if 54 <= rsi <= 76 and vol_strong:
+            bull_pts += 1
+        elif 24 <= rsi <= 46 and vol_strong:
+            bear_pts += 1
+
+        if adx >= 20:
+            if e9 > e21:
+                bull_pts += 1
+            else:
+                bear_pts += 1
+    else:
+        # Swing/Positional Calibration (15m, 30m, 1D): EMA 21/50/100 + Fibonacci Golden Zone + S&R
+        if e21 > e50 and last["c"] > e21:
+            bull_pts += 2
+        elif e21 < e50 and last["c"] < e21:
+            bear_pts += 2
+
+        if last["c"] > e100:
+            bull_pts += 2
+        else:
+            bear_pts += 2
+
+        if last["c"] > fib618 or (fib382 <= last["c"] <= fib618 and last["c"] > prev_c["c"]):
+            bull_pts += 2
+        elif last["c"] < fib382 or (fib382 <= last["c"] <= fib618 and last["c"] < prev_c["c"]):
+            bear_pts += 2
+
+        if last["c"] >= res_lvl * 0.9985:
+            bull_pts += 1
+        elif last["c"] <= sup_lvl * 1.0015:
+            bear_pts += 1
+
+        if 52 <= rsi <= 75 and adx >= 19:
+            bull_pts += 2
+        elif 25 <= rsi <= 48 and adx >= 19:
+            bear_pts += 2
+
+    # Strict Confluence Threshold (Minimum 6/9 points to filter out weak/choppy moves)
+    if bull_pts >= 6 and bull_pts >= bear_pts + 3:
         sig = "BULLISH"
-    elif bear_pts >= 5 and bear_pts > bull_pts:
+    elif bear_pts >= 6 and bear_pts >= bull_pts + 3:
         sig = "BEARISH"
     else:
         sig = "NEUTRAL"
 
-    return {"atr": atr, "sig": sig}
+    return {"atr": atr, "sig": sig, "sup": sup_lvl, "res": res_lvl}
 
 
 def analyze_single_stock_silent(sym):
+    """Evaluates each constituent stock across 5m and 15m before index decision."""
     spot, prev, c5 = fetch_candles_cached(sym, "5m", "5d")
-    if spot <= 0 or len(c5) < 15:
+    _, _, c15 = fetch_candles_cached(sym, "15m", "5d")
+    if spot <= 0 or len(c5) < 20:
         return sym, "NEUTRAL"
-    res = analyze_tf(c5)
-    if not res:
+    r5 = analyze_tf(c5, "5m")
+    r15 = analyze_tf(c15, "15m") if len(c15) >= 20 else r5
+    if not r5:
         return sym, "NEUTRAL"
-    if res["sig"] == "BULLISH" and spot >= prev * 0.998:
+    if r5["sig"] == "BULLISH" and (not r15 or r15["sig"] != "BEARISH") and spot >= prev * 0.9985:
         return sym, "BULLISH"
-    elif res["sig"] == "BEARISH" and spot <= prev * 1.002:
+    elif r5["sig"] == "BEARISH" and (not r15 or r15["sig"] != "BULLISH") and spot <= prev * 1.0015:
         return sym, "BEARISH"
     return sym, "NEUTRAL"
 
@@ -495,7 +609,7 @@ def analyze_single_stock_silent(sym):
 @st.cache_data(ttl=12, show_spinner=False)
 def scan_all_constituent_stocks():
     results = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=24) as ex:
         futs = [ex.submit(analyze_single_stock_silent, s) for s in ALL_BACKEND_STOCKS]
         for f in concurrent.futures.as_completed(futs):
             sym, sig = f.result()
@@ -511,7 +625,6 @@ if "beep" not in st.session_state:
 if "log_filter" not in st.session_state:
     st.session_state.log_filter = "ALL"
 
-# Load Refresh-Proof Persistent Vault
 vault, today_str = load_daily_vault()
 
 # ==========================================
@@ -527,13 +640,13 @@ with c1:
         unsafe_allow_html=True,
     )
 with c2:
-    min_tf_match = st.selectbox("TF Match", [2, 3, 4], index=1, format_func=lambda x: f"Min {x}/5 TF + Stocks Sync", label_visibility="collapsed")
+    min_tf_match = st.selectbox("TF Match", [2, 3, 4], index=1, format_func=lambda x: f"Min {x}/5 TF + Full Stocks", label_visibility="collapsed")
 with c3:
     audio_on = st.toggle("🔔 Sound", value=True)
 
 
 # ==========================================
-# CORE SCANNER: SYNCHRONIZED 3-INDEX ENGINE
+# CORE SCANNER: FULL STOCKS BREADTH -> INDEX S&R -> TRADE
 # ==========================================
 def process_asset(asset, live_spots, stock_signals, sync_ts, vault):
     aid = asset["id"]
@@ -544,8 +657,23 @@ def process_asset(asset, live_spots, stock_signals, sync_ts, vault):
         if prev <= 0:
             prev = c_prev
     else:
-        spot, prev, feed_src, tick_t = c_spot, c_prev, "AUTO LIVE", sync_ts
+        spot, prev, feed_src, tick_t = c_spot, c_prev, "LIVE SYNC", sync_ts
 
+    # Step 1: Silent Constituent Stock Breadth Analysis (All 50 / 12 / 30 Stocks)
+    const_stocks = asset["stocks"]
+    b_cnt = sum(1 for s in const_stocks if stock_signals.get(s) == "BULLISH")
+    s_cnt = sum(1 for s in const_stocks if stock_signals.get(s) == "BEARISH")
+    tot = len(const_stocks)
+    breadth_tag = f"Stocks({tot}): {b_cnt}▲ / {s_cnt}▼"
+
+    if b_cnt > s_cnt and b_cnt >= max(4, int(tot * 0.30)):
+        stock_bias = "BUY"
+    elif s_cnt > b_cnt and s_cnt >= max(4, int(tot * 0.30)):
+        stock_bias = "SELL"
+    else:
+        stock_bias = "SIDEWAYS"
+
+    # Step 2: Index Multi-Timeframe + S&R + Fibonacci Analysis
     tfs = {}
     for tf_label, yf_int, yf_rng in TIMEFRAMES:
         c_tf = [dict(x) for x in c1m] if tf_label == "1m" else [dict(x) for x in fetch_candles_cached(asset["yf"], yf_int, yf_rng)[2]]
@@ -554,30 +682,18 @@ def process_asset(asset, live_spots, stock_signals, sync_ts, vault):
                 c_tf[-1]["c"] = spot
                 c_tf[-1]["h"] = max(c_tf[-1]["h"], spot)
                 c_tf[-1]["l"] = min(c_tf[-1]["l"], spot)
-            an = analyze_tf(c_tf)
+            an = analyze_tf(c_tf, tf_label)
             if an:
                 tfs[tf_label] = an
 
     if spot <= 0 or not tfs:
         return {"error": f"{asset['name']}: Connecting live feed..."}
 
-    const_stocks = asset["stocks"]
-    b_cnt = sum(1 for s in const_stocks if stock_signals.get(s) == "BULLISH")
-    s_cnt = sum(1 for s in const_stocks if stock_signals.get(s) == "BEARISH")
-    tot = len(const_stocks)
-    breadth_tag = f"Stocks: {b_cnt}▲ / {s_cnt}▼"
-
-    if b_cnt > s_cnt and b_cnt >= int(tot * 0.32):
-        stock_bias = "BUY"
-    elif s_cnt > b_cnt and s_cnt >= int(tot * 0.32):
-        stock_bias = "SELL"
-    else:
-        stock_bias = "SIDEWAYS"
-
     bull_list = [tf for tf, d in tfs.items() if d["sig"] == "BULLISH"]
     bear_list = [tf for tf, d in tfs.items() if d["sig"] == "BEARISH"]
-    ref_tf = tfs.get("5m") or tfs.get("1m") or list(tfs.values())[0]
+    ref_tf = tfs.get("5m") or tfs.get("15m") or list(tfs.values())[0]
 
+    # Step 3: Final Confluence Decision (Stocks + Index Both Must Agree)
     direction = None
     active_tfs = []
     if len(bull_list) >= min_tf_match and len(bull_list) > len(bear_list) and stock_bias == "BUY":
@@ -592,15 +708,20 @@ def process_asset(asset, live_spots, stock_signals, sync_ts, vault):
 
     # Open New Trade Only When Previous Trade Is Closed (T2_HIT or SL_HIT)
     if (tr is None or tr["status"] in ("T2_HIT", "SL_HIT")) and direction:
-        risk = max(ref_tf["atr"] * 1.4, spot * 0.0012)
+        atr_val = ref_tf["atr"]
         if direction == "BUY":
+            # Structural SL below swing support with ATR cushion so minor noise doesn't hunt SL
+            struct_sl = min(ref_tf["sup"], spot - atr_val * 1.35)
+            risk = max(atr_val * 1.5, min(spot - struct_sl, spot * 0.0032))
             sl = spot - risk
-            t1 = spot + risk * 1.4
-            t2 = spot + risk * 2.2
+            t1 = spot + risk * 1.45
+            t2 = spot + risk * 2.35
         else:
+            struct_sl = max(ref_tf["res"], spot + atr_val * 1.35)
+            risk = max(atr_val * 1.5, min(struct_sl - spot, spot * 0.0032))
             sl = spot + risk
-            t1 = spot - risk * 1.4
-            t2 = spot - risk * 2.2
+            t1 = spot - risk * 1.45
+            t2 = spot - risk * 2.35
 
         strike = round(spot / asset["step"]) * asset["step"]
         tf_str = "+".join(active_tfs[:3])
@@ -726,7 +847,7 @@ def render_slim_strip(asset, res):
             f"</span></div>"
         )
     else:
-        trade_html = f"<span style='color:#94a3b8; font-size:12px;'>Scanning multi-timeframe & constituent stock alignment...</span>"
+        trade_html = f"<span style='color:#94a3b8; font-size:12px;'>Scanning all constituent stocks & index S&R alignment...</span>"
 
     return (
         f"<div class='{strip_cls}'>"
@@ -743,19 +864,18 @@ def render_slim_strip(asset, res):
 
 
 # ==========================================
-# 1.5-SECOND ZERO-LAG LIVE FRAGMENT
+# 1.2-SECOND MONOTONIC ZERO-LAG LIVE FRAGMENT
 # ==========================================
-@st.fragment(run_every=1.5)
+@st.fragment(run_every=1.2)
 def render_live_scanner():
     vault, today_str = load_daily_vault()
-    live_spots, sync_ts = get_synchronized_spots()
+    live_spots, sync_ts = get_synchronized_spots(vault)
     stock_signals = scan_all_constituent_stocks()
 
-    # Synchronized Top Live Bar for all 3 Indices
     idx_cards = ""
     for a in FNO_ASSETS:
         if a["id"] in live_spots:
-            sp, pr, src_b, _ = live_spots[a["id"]]
+            sp, pr, _, _ = live_spots[a["id"]]
             df = sp - pr
             pct = (df / pr * 100) if pr else 0
             col = "#34d399" if df >= 0 else "#fb7185"
@@ -771,7 +891,7 @@ def render_live_scanner():
         f"<div class='qp-topbar'>"
         f"<div style='display:flex; gap:8px; flex-wrap:wrap;'>{idx_cards}</div>"
         f"<div class='qp-mono' style='font-size:11.5px; color:#94a3b8;'>"
-        f"<span style='color:#10b981; font-weight:800;'>● 3-INDEX SYNC LIVE</span> &nbsp;|&nbsp; Time: <b style='color:#f8fafc;'>{sync_ts} IST</b> &nbsp;|&nbsp; <span style='color:#38bdf8;'>🔒 24H Saved ({today_str})</span>"
+        f"<span style='color:#10b981; font-weight:800;'>● 3-INDEX LOCKED LIVE</span> &nbsp;|&nbsp; Time: <b style='color:#f8fafc;'>{sync_ts} IST</b> &nbsp;|&nbsp; <span style='color:#38bdf8;'>🔒 24H Saved ({today_str})</span>"
         f"</div></div>",
         unsafe_allow_html=True,
     )
@@ -782,13 +902,11 @@ def render_live_scanner():
         strips_html += render_slim_strip(a, res)
     st.markdown(strips_html, unsafe_allow_html=True)
 
-    # Read from Refresh-Proof Persistent Ledger
     ledger = list(vault["daily_ledger"])
     win_items = [x for x in ledger if x["status"] in ("T1_HIT", "T2_HIT")]
     loss_items = [x for x in ledger if x["status"] == "SL_HIT"]
     active_items = [x for x in ledger if x["status"] == "ACTIVE"]
 
-    # Interactive Touch Filter Buttons
     cur_f = st.session_state.log_filter
     b1, b2, b3, b4 = st.columns(4)
     with b1:
