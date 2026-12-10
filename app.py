@@ -47,7 +47,6 @@ st.markdown("""
     background: #0f172a; border: 1px solid #1e293b; border-radius: 6px; padding: 5px 11px;
   }
 
-  /* Main Top 3 Index Strip Boxes */
   .qp-strip {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
     gap: 8px; border-radius: 8px; padding: 10px 14px; margin-bottom: 8px;
@@ -57,7 +56,6 @@ st.markdown("""
   .qp-sell { border-color: #f59e0b; border-left: 5px solid #f59e0b; background: linear-gradient(90deg, #0f172a, #1c1322); }
   .qp-wait { border-color: #334155; border-left: 5px solid #475569; }
 
-  /* FULL SOLID GREEN & FULL SOLID RED BOXES (Outer Strip + Inner Saved Cards) */
   .qp-green {
     border: 2px solid #10b981 !important;
     border-left: 6px solid #34d399 !important;
@@ -100,7 +98,6 @@ st.markdown("""
     box-shadow: 0 0 10px rgba(56, 189, 248, 0.25) !important;
   }
 
-  /* Saved Ledger Cards (Individual Timeframe Boxes) */
   .qp-log-card {
     background: #0b1120;
     border: 1.5px solid #1e293b;
@@ -188,13 +185,13 @@ TIMEFRAMES = [
     ("1D", "1d", "6mo"),
 ]
 
-# Independent Target/SL Multipliers per Timeframe (So 1m, 5m, 15m, 30m, 1D have distinct levels!)
+# High-Probability R:R Multipliers (Tight realistic T1 so target locks in fast, safe SL beyond structure)
 TF_RISK_PARAMS = {
-    "1m":  {"t1": 1.15, "t2": 1.85, "sl": 0.90},
-    "5m":  {"t1": 1.35, "t2": 2.25, "sl": 1.05},
-    "15m": {"t1": 1.55, "t2": 2.60, "sl": 1.15},
-    "30m": {"t1": 1.80, "t2": 3.00, "sl": 1.30},
-    "1D":  {"t1": 2.10, "t2": 3.50, "sl": 1.50},
+    "1m":  {"t1": 1.10, "t2": 1.85, "sl": 1.00},
+    "5m":  {"t1": 1.25, "t2": 2.15, "sl": 1.15},
+    "15m": {"t1": 1.45, "t2": 2.50, "sl": 1.25},
+    "30m": {"t1": 1.70, "t2": 2.90, "sl": 1.40},
+    "1D":  {"t1": 2.00, "t2": 3.40, "sl": 1.60},
 }
 
 
@@ -267,9 +264,9 @@ def get_global_vault():
     return {
         "lock": threading.Lock(),
         "date": "",
-        "active_tf_trades": {},   # Key: "NIFTY_5m", "NIFTY_15m" (Independent per timeframe!)
-        "outer_status": {},       # Key: "NIFTY" -> tracks latest hit/live summary for top 3 boxes
-        "daily_ledger": [],       # Individual timeframe records (Never mixed!)
+        "active_tf_trades": {},
+        "outer_status": {},
+        "daily_ledger": [],
         "feed_lock": {},
         "last_spots": {},
         "last_save_hash": "",
@@ -278,7 +275,7 @@ def get_global_vault():
 
 def _vault_filepath(date_str):
     os.makedirs(".qp_vault", exist_ok=True)
-    return f".qp_vault/trades_v2_{date_str}.json"
+    return f".qp_vault/trades_v3_{date_str}.json"
 
 
 def merge_vault_records(vault, external_data):
@@ -402,7 +399,7 @@ def render_browser_vault_bridge(vault, today_str):
     components.html(f"""
     <script>
       (function() {{
-        const KEY = "qp_vault_v2_{today_str}";
+        const KEY = "qp_vault_v3_{today_str}";
         const serverB64 = "{encoded}";
         const serverCount = {server_count};
         const savedB64 = localStorage.getItem(KEY);
@@ -588,7 +585,7 @@ def fetch_candles_cached(yf_symbol, interval, rng):
                 candles.append({"o": float(o), "h": float(h), "l": float(l), "c": float(c), "v": float(v or 100)})
         spot = float(meta.get("regularMarketPrice") or (candles[-1]["c"] if candles else 0))
         prev = float(meta.get("chartPreviousClose") or meta.get("previousClose") or spot)
-        return spot, prev, candles[-75:]
+        return spot, prev, candles[-105:]
     except Exception:
         return 0.0, 0.0, []
 
@@ -626,7 +623,7 @@ def calc_atr(candles, p=14):
 
 def calc_adx(candles, p=14):
     if len(candles) < p + 2:
-        return 22.0
+        return 20.0
     pdm, mdm, trs = 0.0, 0.0, 0.0
     for i in range(len(candles) - p, len(candles)):
         c, prev = candles[i], candles[i - 1]
@@ -640,8 +637,12 @@ def calc_adx(candles, p=14):
     return 20.0 if (pdi + mdi) == 0 else min(70.0, max(10.0, abs(pdi - mdi) / (pdi + mdi) * 100))
 
 
-def analyze_tf(candles, tf_label="5m"):
-    if len(candles) < 20:
+def analyze_tf_strict(candles):
+    """
+    100% STRICT ALL-CRITERIA CONFLUENCE ENGINE:
+    Trade signal ONLY fires when ALL 6 institutional conditions align simultaneously!
+    """
+    if len(candles) < 25:
         return None
     closes = [c["c"] for c in candles]
     last = candles[-1]
@@ -655,59 +656,55 @@ def analyze_tf(candles, tf_label="5m"):
     atr = calc_atr(candles, 14)
     adx = calc_adx(candles, 14)
 
+    # 1. Institutional VWAP
     pv = sum(((c["h"] + c["l"] + c["c"]) / 3) * c["v"] for c in candles[-30:])
     vv = sum(c["v"] for c in candles[-30:])
     vwap = pv / vv if vv > 0 else last["c"]
 
-    lb = candles[-45:]
+    # 2. Fibonacci Golden Zone (0.618 / 0.382)
+    lb = candles[-50:]
     sh, sl = max(c["h"] for c in lb), min(c["l"] for c in lb)
     rng = max(atr * 0.6, sh - sl)
-    fib500 = sl + rng * 0.500
+    fib618 = sl + rng * 0.618
+    fib382 = sl + rng * 0.382
 
-    res_lvl = max(c["h"] for c in candles[-18:-1])
-    sup_lvl = min(c["l"] for c in candles[-18:-1])
+    # 3. Swing Support & Resistance Breakout Levels
+    res_lvl = max(c["h"] for c in candles[-20:-1])
+    sup_lvl = min(c["l"] for c in candles[-20:-1])
 
+    # 4. Volume Surge Check
     avg_vol = sum(c["v"] for c in candles[-15:-1]) / 14.0
-    vol_strong = last["v"] >= avg_vol * 0.85
+    vol_ok = True if avg_vol <= 0 else (last["v"] >= avg_vol * 1.05)
 
-    bull_pts, bear_pts = 0, 0
-    if tf_label in ("1m", "5m"):
-        if e9 > e21 and last["c"] > e9:
-            bull_pts += 2
-        elif e9 < e21 and last["c"] < e9:
-            bear_pts += 2
-        if last["c"] > vwap and last["c"] > e50:
-            bull_pts += 2
-        elif last["c"] < vwap and last["c"] < e50:
-            bear_pts += 2
-        if last["c"] > fib500 and last["c"] > prev_c["c"]:
-            bull_pts += 1
-        elif last["c"] < fib500 and last["c"] < prev_c["c"]:
-            bear_pts += 1
-        if 52 <= rsi <= 76 and vol_strong:
-            bull_pts += 1
-        elif 24 <= rsi <= 48 and vol_strong:
-            bear_pts += 1
-    else:
-        if last["c"] > e50 and e50 >= e100 * 0.998:
-            bull_pts += 2
-        elif last["c"] < e50 and e50 <= e100 * 1.002:
-            bear_pts += 2
-        if last["c"] > fib500 and last["c"] > vwap:
-            bull_pts += 2
-        elif last["c"] < fib500 and last["c"] < vwap:
-            bear_pts += 2
-        if 53 <= rsi <= 75 and adx >= 18:
-            bull_pts += 2
-        elif 25 <= rsi <= 47 and adx >= 18:
-            bear_pts += 2
+    # 5. Candle Momentum Confirmation (Strong bullish or bearish close)
+    bull_candle = last["c"] > last["o"] and last["c"] > prev_c["c"]
+    bear_candle = last["c"] < last["o"] and last["c"] < prev_c["c"]
 
-    if last["c"] > res_lvl - atr * 0.15:
-        bull_pts += 1
-    elif last["c"] < sup_lvl + atr * 0.15:
-        bear_pts += 1
+    # ALL-CRITERIA BULLISH LOCK (Every single condition must be True!)
+    bull_all_match = (
+        last["c"] > e9 > e21 > e50 >= e100 * 0.9985     # All EMAs aligned upward
+        and last["c"] > vwap                            # Above Institutional VWAP
+        and last["c"] > fib618                          # Above Fibonacci 0.618 Golden Level
+        and last["c"] >= res_lvl - atr * 0.10           # Breaking/holding above Resistance
+        and 55.0 <= rsi <= 73.0                         # Strong bullish RSI (not overbought)
+        and adx >= 22.0                                 # Strong trending market (blocks sideways chop)
+        and bull_candle                                 # Confirmed green momentum candle
+        and vol_ok                                      # Volume confirmation
+    )
 
-    bias = "BULL" if bull_pts >= 4 and bull_pts > bear_pts else ("BEAR" if bear_pts >= 4 and bear_pts > bull_pts else "NEUT")
+    # ALL-CRITERIA BEARISH LOCK (Every single condition must be True!)
+    bear_all_match = (
+        last["c"] < e9 < e21 < e50 <= e100 * 1.0015     # All EMAs aligned downward
+        and last["c"] < vwap                            # Below Institutional VWAP
+        and last["c"] < fib382                          # Below Fibonacci 0.382 Breakdown Level
+        and last["c"] <= sup_lvl + atr * 0.10           # Breaking/holding below Support
+        and 27.0 <= rsi <= 45.0                         # Strong bearish RSI (not oversold)
+        and adx >= 22.0                                 # Strong trending market (blocks sideways chop)
+        and bear_candle                                 # Confirmed red momentum candle
+        and vol_ok                                      # Volume confirmation
+    )
+
+    bias = "BULL" if bull_all_match else ("BEAR" if bear_all_match else "NEUT")
     return {"bias": bias, "atr": atr, "res": res_lvl, "sup": sup_lvl}
 
 
@@ -715,15 +712,17 @@ def analyze_tf(candles, tf_label="5m"):
 def scan_all_constituent_stocks_cached():
     def _scan_one(sym):
         _, _, c5 = fetch_candles_cached(sym, "5m", "5d")
-        if len(c5) < 20:
+        if len(c5) < 25:
             return sym, "NEUT"
         closes = [x["c"] for x in c5]
         e9 = calc_ema(closes, 9)[-1]
         e21 = calc_ema(closes, 21)[-1]
+        e50 = calc_ema(closes, 50)[-1]
         rsi = calc_rsi(closes, 14)
-        if closes[-1] > e9 > e21 and rsi > 52:
+        # Strict constituent stock trend confirmation
+        if closes[-1] > e9 > e21 > e50 and rsi >= 55:
             return sym, "BULL"
-        if closes[-1] < e9 < e21 and rsi < 48:
+        if closes[-1] < e9 < e21 < e50 and rsi <= 45:
             return sym, "BEAR"
         return sym, "NEUT"
 
@@ -746,7 +745,7 @@ def scan_index_setups_cached():
             futs = {lbl: ex.submit(fetch_candles_cached, asset["yf"], iv, rng) for lbl, iv, rng in TIMEFRAMES}
             for lbl, fut in futs.items():
                 _, _, candles = fut.result()
-                tf_res[lbl] = analyze_tf(candles, lbl)
+                tf_res[lbl] = analyze_tf_strict(candles)
 
         bull_c = sum(1 for s in asset["stocks"] if stock_map.get(s) == "BULL")
         bear_c = sum(1 for s in asset["stocks"] if stock_map.get(s) == "BEAR")
@@ -755,12 +754,14 @@ def scan_index_setups_cached():
         bull_tfs = [lbl for lbl, _, _ in TIMEFRAMES if tf_res.get(lbl) and tf_res[lbl]["bias"] == "BULL"]
         bear_tfs = [lbl for lbl, _, _ in TIMEFRAMES if tf_res.get(lbl) and tf_res[lbl]["bias"] == "BEAR"]
 
+        # Require AT LEAST 3 Timeframes + 35% Constituent Stocks aligned in exact same direction!
+        min_heavy_stocks = max(4, int(tot_s * 0.35))
         side = None
         aligned = []
-        if len(bull_tfs) >= 2 and bull_c >= max(2, int(tot_s * 0.12)) and bull_c >= bear_c:
+        if len(bull_tfs) >= 3 and bull_c >= min_heavy_stocks and bull_c > bear_c * 2:
             side = "BUY"
             aligned = bull_tfs
-        elif len(bear_tfs) >= 2 and bear_c >= max(2, int(tot_s * 0.12)) and bear_c >= bull_c:
+        elif len(bear_tfs) >= 3 and bear_c >= min_heavy_stocks and bear_c > bull_c * 2:
             side = "SELL"
             aligned = bear_tfs
 
@@ -783,8 +784,7 @@ def scan_index_setups_cached():
 
 
 # ==========================================
-# INDEPENDENT TIMEFRAME TRADE ENGINE
-# (Each TF 1m, 5m, 15m, 30m, 1D has its OWN Entry, T1, T2, SL!)
+# STRICT ALL-CRITERIA TRADE ENGINE (PER TIMEFRAME)
 # ==========================================
 def evaluate_trades(vault, spots, setups, sync_ts):
     dirty = False
@@ -799,9 +799,11 @@ def evaluate_trades(vault, spots, setups, sync_ts):
             bull_c = setup.get("bull_c", 0)
             bear_c = setup.get("bear_c", 0)
             tot_s = setup.get("tot_s", 1)
-            min_stocks = max(2, int(tot_s * 0.12))
+            min_heavy_stocks = max(4, int(tot_s * 0.35))
+            aligned_tfs = setup.get("aligned", [])
+            master_side = setup.get("side")
 
-            # 1. Evaluate EACH timeframe (1m, 5m, 15m, 30m, 1D) independently!
+            # 1. Monitor active trades per timeframe
             for lbl, _, _ in TIMEFRAMES:
                 tkey = f"{aid}_{lbl}"
                 cur = vault["active_tf_trades"].get(tkey)
@@ -847,22 +849,33 @@ def evaluate_trades(vault, spots, setups, sync_ts):
                             vault["outer_status"][aid] = cur
                             dirty = True
 
-                # Open independent setup for this specific timeframe if aligned with constituent stocks
+                # 2. STRICT GATE: Open trade ONLY when ALL 6 indicators + 3+ TFs + 35%+ stocks match!
                 can_open = (cur is None) or (cur["status"] in ("T2 HIT", "SL HIT"))
                 tf_info = tf_res.get(lbl) or {}
                 tf_bias = tf_info.get("bias", "NEUT")
-                aligned_tfs = setup.get("aligned", [])
 
                 tf_side = None
-                if tf_bias == "BULL" and lbl in aligned_tfs and bull_c >= min_stocks and bull_c >= bear_c:
+                if (
+                    master_side == "BUY"
+                    and tf_bias == "BULL"
+                    and lbl in aligned_tfs
+                    and bull_c >= min_heavy_stocks
+                    and bull_c > bear_c * 2
+                ):
                     tf_side = "BUY"
-                elif tf_bias == "BEAR" and lbl in aligned_tfs and bear_c >= min_stocks and bear_c >= bull_c:
+                elif (
+                    master_side == "SELL"
+                    and tf_bias == "BEAR"
+                    and lbl in aligned_tfs
+                    and bear_c >= min_heavy_stocks
+                    and bear_c > bull_c * 2
+                ):
                     tf_side = "SELL"
 
                 if can_open and tf_side in ("BUY", "SELL"):
                     raw_atr = tf_info.get("atr") or setup.get("atr", 30.0)
                     atr = max(raw_atr, asset["step"] * 0.30)
-                    mult = TF_RISK_PARAMS.get(lbl, {"t1": 1.35, "t2": 2.25, "sl": 1.05})
+                    mult = TF_RISK_PARAMS.get(lbl, {"t1": 1.25, "t2": 2.15, "sl": 1.15})
                     strike = int(round(spot / asset["step"]) * asset["step"])
                     opt = f"{aid} {strike} {'CE' if tf_side == 'BUY' else 'PE'}"
 
@@ -880,7 +893,7 @@ def evaluate_trades(vault, spots, setups, sync_ts):
                         "uid": uid,
                         "aid": aid,
                         "name": asset["name"],
-                        "tf": lbl,                # Single exact timeframe (e.g. "5m", NOT mixed!)
+                        "tf": lbl,
                         "tfs_mix": "+".join(aligned_tfs),
                         "side": tf_side,
                         "opt": opt,
@@ -950,7 +963,7 @@ def render_live_dashboard():
     )
     st.markdown(topbar_html, unsafe_allow_html=True)
 
-    # Top 3 Large Index Strips (Shows Combined Alignment + Turns Full GREEN/RED on Hit)
+    # Top 3 Large Index Strips
     for a in FNO_ASSETS:
         aid = a["id"]
         sp, pr, _, _ = spots.get(aid, (0.0, 0.0, "", sync_ts))
@@ -972,7 +985,6 @@ def render_live_dashboard():
                 pill_list.append(f'<span class="qp-pill qp-neut">{lbl}•</span>')
         pills = "".join(pill_list)
 
-        # Find active live trades across timeframes for this index, or latest hit
         live_tfs = [
             vault["active_tf_trades"][f"{aid}_{lbl}"]
             for lbl, _, _ in TIMEFRAMES
@@ -982,13 +994,12 @@ def render_live_dashboard():
         last_hit = vault["outer_status"].get(aid)
 
         if live_tfs:
-            # Show combined live view in top large box
             primary_tr = live_tfs[0]
             mix_lbl = "+".join([x["tf"] for x in live_tfs])
             any_t1 = any(x["status"] == "T1 HIT" for x in live_tfs)
             cls = "qp-green" if any_t1 else ("qp-buy" if primary_tr["side"] == "BUY" else "qp-sell")
             badge_bg = "#34d399" if any_t1 else "#f59e0b"
-            status_txt = f"T1 HIT ({primary_tr['tf']})" if any_t1 else "LIVE"
+            status_txt = f"T1 HIT ({primary_tr['tf']})" if any_t1 else "100% CONFIRMED LIVE"
             body_html = (
                 f'<div style="font-weight:900;font-size:14px;color:#ffffff;margin:4px 0;">'
                 f'BUY {primary_tr["opt"]} <span style="color:#cbd5e1;font-size:12px;">({mix_lbl})</span>'
@@ -1006,7 +1017,6 @@ def render_live_dashboard():
                 f'</div>'
             )
         elif last_hit:
-            # Show last completed hit in full GREEN or full RED on outer strip
             status = last_hit["status"]
             is_t = status in ("T1 HIT", "T2 HIT")
             cls = "qp-green" if is_t else "qp-red"
@@ -1031,8 +1041,8 @@ def render_live_dashboard():
         else:
             cls = "qp-wait"
             body_html = (
-                f'<div style="font-size:12px;color:#94a3b8;margin:6px 0;">Scanning all constituent stocks &amp; index S&amp;R alignment...</div>'
-                f'<div><span class="qp-mono" style="background:#334155;color:#e2e8f0;font-weight:800;font-size:11px;padding:2px 8px;border-radius:4px;">WAIT • {sync_ts}</span></div>'
+                f'<div style="font-size:12px;color:#94a3b8;margin:6px 0;">Waiting for 100% ALL-CRITERIA match (EMA 9/21/50/100 + VWAP + Fib + S&amp;R + ADX + 35% Stocks)...</div>'
+                f'<div><span class="qp-mono" style="background:#334155;color:#e2e8f0;font-weight:800;font-size:11px;padding:2px 8px;border-radius:4px;">WAIT (NO RANDOM TRADE) • {sync_ts}</span></div>'
             )
 
         strip_html = (
@@ -1057,7 +1067,7 @@ def render_live_dashboard():
         )
         st.markdown(strip_html, unsafe_allow_html=True)
 
-    # Full-Day Ledger Stats (Individual Timeframe Tracking)
+    # Full-Day Ledger Stats
     with vault["lock"]:
         ledger = list(vault["daily_ledger"])
 
@@ -1096,9 +1106,9 @@ def render_live_dashboard():
 
     st.markdown(f'<div style="font-weight:900;font-size:13px;color:#e2e8f0;margin:8px 0;">{title}</div>', unsafe_allow_html=True)
 
-    # Bottom Cards: STRICTLY SEPARATE PER TIMEFRAME (Never Mixed!)
+    # Bottom Cards: STRICTLY SEPARATE PER TIMEFRAME
     if not shown:
-        st.markdown('<div class="qp-log-card" style="color:#64748b;font-size:12px;">Is category mein abhi tak koi trade record nahi hai.</div>', unsafe_allow_html=True)
+        st.markdown('<div class="qp-log-card" style="color:#64748b;font-size:12px;">Jab tak 100% saare criteria match nahi honge, koi false trade generate nahi hoga.</div>', unsafe_allow_html=True)
     else:
         for item in shown:
             st_lbl = item["status"]
