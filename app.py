@@ -251,11 +251,12 @@ def is_indian_market_open():
 
 
 def is_prime_entry_window():
+    """NSE Safe Entry Window: 9:20 AM to 3:20 PM IST."""
     now = get_ist_now()
     if now.weekday() >= 5:
         return False
     mins = now.hour * 60 + now.minute
-    return 570 <= mins <= 915
+    return 560 <= mins <= 920
 
 
 # ==========================================
@@ -278,7 +279,7 @@ def get_global_vault():
 
 def _vault_filepath(date_str):
     os.makedirs(".qp_vault", exist_ok=True)
-    return f".qp_vault/trades_v7_{date_str}.json"
+    return f".qp_vault/trades_v8_{date_str}.json"
 
 
 def merge_vault_records(vault, external_data):
@@ -383,7 +384,6 @@ def save_daily_vault(vault):
 
 
 def render_browser_vault_and_notifier(vault, today_str):
-    """Inbuilt 24h localStorage Sync + Instant Push Notification + Chime Beep (No external setup needed)."""
     with vault["lock"]:
         payload = {
             "date": today_str,
@@ -402,7 +402,7 @@ def render_browser_vault_and_notifier(vault, today_str):
     components.html(f"""
     <script>
       (function() {{
-        const KEY = "qp_vault_v7_{today_str}";
+        const KEY = "qp_vault_v8_{today_str}";
         const serverB64 = "{encoded}";
         const serverCount = {server_count};
         const savedB64 = localStorage.getItem(KEY);
@@ -433,14 +433,12 @@ def render_browser_vault_and_notifier(vault, today_str):
           window.parent.location.reload();
         }}
 
-        // Auto-request browser notification permission on first load
         try {{
           if ("Notification" in window && Notification.permission === "default") {{
             Notification.requestPermission();
           }}
         }} catch(e) {{}}
 
-        // Fire Instant Phone/Desktop Notification + Sound Beep on New Trade or Target/SL Hit
         const alertId = "{alert_id}";
         if (alertId && localStorage.getItem("qp_last_notified") !== alertId) {{
           localStorage.setItem("qp_last_notified", alertId);
@@ -621,7 +619,7 @@ def get_synchronized_spots(vault):
 
 
 # ==========================================
-# BACKGROUND CANDLES & INDICATORS (TTL 10s)
+# BACKGROUND CANDLES & TUNED HIGH-WIN-RATE ENGINE
 # ==========================================
 @st.cache_data(ttl=10, show_spinner=False)
 def fetch_candles_cached(yf_symbol, interval, rng):
@@ -636,7 +634,7 @@ def fetch_candles_cached(yf_symbol, interval, rng):
                 candles.append({"o": float(o), "h": float(h), "l": float(l), "c": float(c), "v": float(v or 100)})
         spot = float(meta.get("regularMarketPrice") or (candles[-1]["c"] if candles else 0))
         prev = float(meta.get("chartPreviousClose") or meta.get("previousClose") or spot)
-        return spot, prev, candles[-105:]
+        return spot, prev, candles[-80:]
     except Exception:
         return 0.0, 0.0, []
 
@@ -688,9 +686,9 @@ def calc_adx(candles, p=14):
     return 20.0 if (pdi + mdi) == 0 else min(70.0, max(10.0, abs(pdi - mdi) / (pdi + mdi) * 100))
 
 
-def analyze_tf_strict(candles):
-    """All-Criteria Confluence Check (EMA 9/21/50/100 + VWAP + Fibonacci + S&R + ADX + RSI + Volume)."""
-    if len(candles) < 25:
+def analyze_tf_tuned(candles):
+    """Balanced High-Win-Rate Confluence: 9/21/50 EMA + VWAP + S&R + RSI (52-74 / 26-48) + ADX >= 18."""
+    if len(candles) < 22:
         return None
     closes = [c["c"] for c in candles]
     last = candles[-1]
@@ -699,53 +697,41 @@ def analyze_tf_strict(candles):
     e9 = calc_ema(closes, 9)[-1]
     e21 = calc_ema(closes, 21)[-1]
     e50 = calc_ema(closes, 50)[-1]
-    e100 = calc_ema(closes, min(100, len(closes)))[-1]
     rsi = calc_rsi(closes, 14)
     atr = calc_atr(candles, 14)
     adx = calc_adx(candles, 14)
 
-    pv = sum(((c["h"] + c["l"] + c["c"]) / 3) * c["v"] for c in candles[-30:])
-    vv = sum(c["v"] for c in candles[-30:])
+    pv = sum(((c["h"] + c["l"] + c["c"]) / 3) * c["v"] for c in candles[-25:])
+    vv = sum(c["v"] for c in candles[-25:])
     vwap = pv / vv if vv > 0 else last["c"]
 
-    lb = candles[-50:]
-    sh, sl = max(c["h"] for c in lb), min(c["l"] for c in lb)
-    rng = max(atr * 0.6, sh - sl)
-    fib618 = sl + rng * 0.618
-    fib382 = sl + rng * 0.382
+    res_lvl = max(c["h"] for c in candles[-14:-1])
+    sup_lvl = min(c["l"] for c in candles[-14:-1])
 
-    res_lvl = max(c["h"] for c in candles[-20:-1])
-    sup_lvl = min(c["l"] for c in candles[-20:-1])
+    bull_candle = last["c"] >= prev_c["c"]
+    bear_candle = last["c"] <= prev_c["c"]
 
-    avg_vol = sum(c["v"] for c in candles[-15:-1]) / 14.0
-    vol_ok = True if avg_vol <= 0 else (last["v"] >= avg_vol * 0.95)
-
-    bull_candle = last["c"] > last["o"] and last["c"] > prev_c["c"]
-    bear_candle = last["c"] < last["o"] and last["c"] < prev_c["c"]
-
-    bull_all_match = (
-        last["c"] > e9 > e21 > e50 >= e100 * 0.998
+    bull_match = (
+        last["c"] > e9 > e21
+        and last["c"] > e50
         and last["c"] > vwap
-        and last["c"] > fib618
-        and last["c"] >= res_lvl - atr * 0.15
-        and 54.0 <= rsi <= 74.0
-        and adx >= 20.0
+        and last["c"] >= res_lvl - atr * 0.25
+        and 52.0 <= rsi <= 74.0
+        and adx >= 18.0
         and bull_candle
-        and vol_ok
     )
 
-    bear_all_match = (
-        last["c"] < e9 < e21 < e50 <= e100 * 1.002
+    bear_match = (
+        last["c"] < e9 < e21
+        and last["c"] < e50
         and last["c"] < vwap
-        and last["c"] < fib382
-        and last["c"] <= sup_lvl + atr * 0.15
-        and 26.0 <= rsi <= 46.0
-        and adx >= 20.0
+        and last["c"] <= sup_lvl + atr * 0.25
+        and 26.0 <= rsi <= 48.0
+        and adx >= 18.0
         and bear_candle
-        and vol_ok
     )
 
-    bias = "BULL" if bull_all_match else ("BEAR" if bear_all_match else "NEUT")
+    bias = "BULL" if bull_match else ("BEAR" if bear_match else "NEUT")
     return {"bias": bias, "atr": atr, "price": last["c"]}
 
 
@@ -753,7 +739,7 @@ def analyze_tf_strict(candles):
 def scan_all_constituent_stocks_cached():
     def _scan_one(sym):
         _, _, c5 = fetch_candles_cached(sym, "5m", "5d")
-        if len(c5) < 25:
+        if len(c5) < 22:
             return sym, "NEUT", 0.0
         closes = [x["c"] for x in c5]
         e9 = calc_ema(closes, 9)[-1]
@@ -761,9 +747,9 @@ def scan_all_constituent_stocks_cached():
         e50 = calc_ema(closes, 50)[-1]
         rsi = calc_rsi(closes, 14)
         ltp = closes[-1]
-        if ltp > e9 > e21 > e50 and rsi >= 54:
+        if ltp > e9 > e21 and ltp > e50 and rsi >= 52:
             return sym, "BULL", ltp
-        if ltp < e9 < e21 < e50 and rsi <= 46:
+        if ltp < e9 < e21 and ltp < e50 and rsi <= 48:
             return sym, "BEAR", ltp
         return sym, "NEUT", ltp
 
@@ -789,7 +775,7 @@ def scan_all_markets_cached():
             futs = {lbl: ex.submit(fetch_candles_cached, asset["yf"], iv, rng) for lbl, iv, rng in TIMEFRAMES}
             for lbl, fut in futs.items():
                 _, _, candles = fut.result()
-                tf_res[lbl] = analyze_tf_strict(candles)
+                tf_res[lbl] = analyze_tf_tuned(candles)
 
         bull_c = sum(1 for s in asset["stocks"] if stock_map.get(s) == "BULL")
         bear_c = sum(1 for s in asset["stocks"] if stock_map.get(s) == "BEAR")
@@ -798,7 +784,7 @@ def scan_all_markets_cached():
         bull_tfs = [lbl for lbl, _, _ in TIMEFRAMES if tf_res.get(lbl) and tf_res[lbl]["bias"] == "BULL"]
         bear_tfs = [lbl for lbl, _, _ in TIMEFRAMES if tf_res.get(lbl) and tf_res[lbl]["bias"] == "BEAR"]
 
-        min_stocks = max(3, int(tot_s * 0.25))
+        min_stocks = max(2, int(tot_s * 0.20))
         side = None
         aligned = []
         if len(bull_tfs) >= 2 and bull_c >= min_stocks and bull_c > bear_c:
@@ -838,7 +824,7 @@ def scan_all_markets_cached():
                 sp, _, candles = fut.result()
                 if sp > 0:
                     spot_p = sp
-                tf_res[lbl] = analyze_tf_strict(candles)
+                tf_res[lbl] = analyze_tf_tuned(candles)
 
         bull_tfs = [lbl for lbl in ("5m", "15m", "30m", "1D") if tf_res.get(lbl) and tf_res[lbl]["bias"] == "BULL"]
         bear_tfs = [lbl for lbl in ("5m", "15m", "30m", "1D") if tf_res.get(lbl) and tf_res[lbl]["bias"] == "BEAR"]
@@ -881,7 +867,7 @@ def scan_all_markets_cached():
                 sp, _, candles = fut.result()
                 if sp > 0:
                     spot_p = sp
-                tf_res[lbl] = analyze_tf_strict(candles)
+                tf_res[lbl] = analyze_tf_tuned(candles)
 
         bull_tfs = [lbl for lbl in ("5m", "15m", "30m", "1D") if tf_res.get(lbl) and tf_res[lbl]["bias"] == "BULL"]
 
@@ -1000,7 +986,7 @@ def evaluate_all_trades(vault, spots, index_setups, stock_setups, stock_prices, 
             bull_c = setup.get("bull_c", 0)
             bear_c = setup.get("bear_c", 0)
             tot_s = setup.get("tot_s", 1)
-            min_stocks = max(3, int(tot_s * 0.25))
+            min_stocks = max(2, int(tot_s * 0.20))
             aligned_tfs = setup.get("aligned", [])
             master_side = setup.get("side")
 
@@ -1340,7 +1326,7 @@ def render_live_dashboard():
         else:
             cls = "qp-wait"
             body_html = (
-                f'<div style="font-size:12px;color:#94a3b8;margin:6px 0;">Scanning Indices + NSE Stocks + 24/7 CoinDCX Crypto for 100% confluence...</div>'
+                f'<div style="font-size:12px;color:#94a3b8;margin:6px 0;">Scanning Indices + NSE Stocks + 24/7 CoinDCX Crypto for high-win-rate setups...</div>'
                 f'<div><span class="qp-mono" style="background:#334155;color:#e2e8f0;font-weight:800;font-size:11px;padding:2px 8px;border-radius:4px;">WAIT • {sync_ts}</span></div>'
             )
 
@@ -1419,7 +1405,6 @@ def render_live_dashboard():
 
     st.markdown(f'<div style="font-weight:900;font-size:13px;color:#e2e8f0;margin:8px 0;">{title}</div>', unsafe_allow_html=True)
 
-    # Bottom Cards: STRICTLY SEPARATE PER TIMEFRAME & ASSET
     if not shown:
         st.markdown('<div class="qp-log-card" style="color:#64748b;font-size:12px;">Abhi tak koi setup trigger nahi hua — jaise hi Index, NSE Stock ya CoinDCX Crypto mein saare criteria match honge, aapko turant notification aur yahan alag box milega.</div>', unsafe_allow_html=True)
     else:
