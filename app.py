@@ -8,13 +8,13 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 st.set_page_config(
-    page_title="QuantPulse Pro — Auto Live NIFTY · BANK NIFTY · SENSEX",
+    page_title="QuantPulse Pro — Live NIFTY · BANK NIFTY · SENSEX",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
 
 # ==========================================
-# ULTRA-CLEAN ZERO-BLINK LIVE UI CSS
+# ULTRA-CLEAN ZERO-BLINK LIVE UI & CLICKABLE STATS CSS
 # ==========================================
 st.markdown("""
 <style>
@@ -71,7 +71,46 @@ st.markdown("""
   .qp-bull { background: rgba(16,185,129,0.22); color: #34d399; border: 1px solid rgba(16,185,129,0.45); }
   .qp-bear { background: rgba(244,63,94,0.22); color: #fb7185; border: 1px solid rgba(244,63,94,0.45); }
   .qp-neut { background: rgba(51,65,85,0.45); color: #94a3b8; border: 1px solid #334155; }
-  .qp-stat { background: #0f172a; border: 1px solid #1e293b; border-radius: 7px; padding: 6px 10px; text-align: center; }
+
+  /* Clickable Filter Buttons Styled Like Stat Cards */
+  div.stButton > button {
+    width: 100% !important;
+    background-color: #0f172a !important;
+    color: #f8fafc !important;
+    border: 1.5px solid #1e293b !important;
+    border-radius: 8px !important;
+    padding: 8px 10px !important;
+    font-weight: 800 !important;
+    font-size: 13px !important;
+    transition: none !important;
+  }
+  div.stButton > button:hover {
+    border-color: #38bdf8 !important;
+    background-color: #131c31 !important;
+  }
+  div.stButton > button[kind="primary"] {
+    background-color: #172554 !important;
+    border: 1.5px solid #38bdf8 !important;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.25) !important;
+  }
+
+  /* Professional Daily Audit Log Card */
+  .qp-log-card {
+    background: #0b1120;
+    border: 1px solid #1e293b;
+    border-radius: 8px;
+    padding: 9px 14px;
+    margin-bottom: 7px;
+  }
+  .qp-log-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 8px;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid #1e293b;
+    font-size: 12px;
+  }
 
   @keyframes pulseDot {
     0% { opacity: 1; transform: scale(1); }
@@ -156,7 +195,7 @@ def http_json(url, headers=None, timeout=2.5):
 
 
 # ==========================================
-# TOKEN-FREE MULTI-SOURCE LIVE SPOT ENGINE
+# SYNCHRONIZED 3-INDEX LIVE SPOT ENGINE
 # ==========================================
 def fetch_nse_direct_ltp():
     try:
@@ -201,9 +240,10 @@ def fetch_yahoo_instant_spot(yf_symbol):
         return 0.0, 0.0
 
 
-def get_realtime_spots():
-    """Fetches fastest available uncached live price across NSE, Groww, and Yahoo."""
+def get_synchronized_spots():
+    """Fetches NIFTY, BANK NIFTY, and SENSEX simultaneously at the exact same timestamp."""
     spots = {}
+    sync_ts = get_ist_now().strftime("%I:%M:%S %p")
     with concurrent.futures.ThreadPoolExecutor(max_workers=7) as ex:
         f_nse = ex.submit(fetch_nse_direct_ltp)
         f_groww = {a["id"]: ex.submit(fetch_groww_instant_spot, a["groww"]) for a in FNO_ASSETS}
@@ -217,12 +257,12 @@ def get_realtime_spots():
             yf_spot, yf_prev = f_yf[aid].result()
 
             if aid in nse_res and nse_res[aid][0] > 0:
-                spots[aid] = (nse_res[aid][0], nse_res[aid][1], "NSE LIVE")
+                spots[aid] = (nse_res[aid][0], nse_res[aid][1], "NSE LIVE", sync_ts)
             elif g_spot > 0:
-                spots[aid] = (g_spot, yf_prev if yf_prev > 0 else g_prev, "FAST LIVE")
+                spots[aid] = (g_spot, yf_prev if yf_prev > 0 else g_prev, "FAST LIVE", sync_ts)
             elif yf_spot > 0:
-                spots[aid] = (yf_spot, yf_prev, "AUTO LIVE")
-    return spots
+                spots[aid] = (yf_spot, yf_prev, "AUTO LIVE", sync_ts)
+    return spots, sync_ts
 
 
 # ==========================================
@@ -393,9 +433,13 @@ if "trade_date" not in st.session_state or st.session_state.trade_date != today_
     st.session_state.active_trades = {}
     st.session_state.daily_ledger = []
     st.session_state.beep = None
+    st.session_state.log_filter = "ALL"
+
+if "log_filter" not in st.session_state:
+    st.session_state.log_filter = "ALL"
 
 # ==========================================
-# COMPACT CLEAN HEADER (NO TOKEN NEEDED)
+# COMPACT CLEAN HEADER
 # ==========================================
 mkt_open, mkt_text = is_indian_market_open()
 
@@ -413,18 +457,18 @@ with c3:
 
 
 # ==========================================
-# CORE SCANNER: ZERO-LAG SPOT + STOCKS BREADTH
+# CORE SCANNER: SYNCHRONIZED 3-INDEX ENGINE
 # ==========================================
-def process_asset(asset, live_spots, stock_signals):
+def process_asset(asset, live_spots, stock_signals, sync_ts):
     aid = asset["id"]
     c_spot, c_prev, c1m = fetch_candles_cached(asset["yf"], "1m", "1d")
 
     if aid in live_spots:
-        spot, prev, feed_src = live_spots[aid]
+        spot, prev, feed_src, tick_t = live_spots[aid]
         if prev <= 0:
             prev = c_prev
     else:
-        spot, prev, feed_src = c_spot, c_prev, "AUTO LIVE"
+        spot, prev, feed_src, tick_t = c_spot, c_prev, "AUTO LIVE", sync_ts
 
     tfs = {}
     for tf_label, yf_int, yf_rng in TIMEFRAMES:
@@ -530,20 +574,20 @@ def process_asset(asset, live_spots, stock_signals):
                 tr["close_time"] = now_hit_t
                 st.session_state.beep = "loss"
 
-    return {"spot": spot, "prev": prev, "tfs": tfs, "trade": tr, "breadth": breadth_tag, "src": feed_src}
+    return {"spot": spot, "prev": prev, "tfs": tfs, "trade": tr, "breadth": breadth_tag, "src": feed_src, "tick_t": tick_t}
 
 
 def render_slim_strip(asset, res):
     if "error" in res:
         return f"<div class='qp-strip qp-wait'><span style='color:#fbbf24; font-size:12px;'>{res['error']}</span></div>"
 
-    spot, prev, tr, breadth = res["spot"], res["prev"], res["trade"], res["breadth"]
+    spot, prev, tr, breadth, tick_t = res["spot"], res["prev"], res["trade"], res["breadth"], res["tick_t"]
     chg = spot - prev
     chg_pct = (chg / prev * 100) if prev else 0
     chg_col = "#34d399" if chg >= 0 else "#fb7185"
 
     strip_cls = "qp-strip "
-    badge_txt = "WAIT / SIDEWAYS"
+    badge_txt = f"WAIT · {tick_t}"
     badge_bg = "#334155"
 
     if tr:
@@ -561,7 +605,7 @@ def render_slim_strip(asset, res):
             badge_bg = "#dc2626"
         else:
             strip_cls += "qp-buy" if tr["dir"] == "BUY" else "qp-sell"
-            badge_txt = f"LIVE · {tr['tfs_used']}"
+            badge_txt = f"LIVE · {tr['tfs_used']} · {tick_t}"
             badge_bg = "#0284c7" if tr["dir"] == "BUY" else "#d97706"
     else:
         strip_cls += "qp-wait"
@@ -612,15 +656,14 @@ def render_slim_strip(asset, res):
 # ==========================================
 @st.fragment(run_every=1.5)
 def render_live_scanner():
-    now_ist = get_ist_now().strftime("%I:%M:%S %p")
-    live_spots = get_realtime_spots()
+    live_spots, sync_ts = get_synchronized_spots()
     stock_signals = scan_all_constituent_stocks()
 
+    # Synchronized Top Live Bar for all 3 Indices
     idx_cards = ""
-    src_badge = "AUTO LIVE"
     for a in FNO_ASSETS:
         if a["id"] in live_spots:
-            sp, pr, src_badge = live_spots[a["id"]]
+            sp, pr, src_b, _ = live_spots[a["id"]]
             df = sp - pr
             pct = (df / pr * 100) if pr else 0
             col = "#34d399" if df >= 0 else "#fb7185"
@@ -636,43 +679,89 @@ def render_live_scanner():
         f"<div class='qp-topbar'>"
         f"<div style='display:flex; gap:8px; flex-wrap:wrap;'>{idx_cards}</div>"
         f"<div class='qp-mono' style='font-size:11.5px; color:#94a3b8;'>"
-        f"<span style='color:#10b981; font-weight:800;'>● {src_badge}</span> &nbsp;|&nbsp; Time: <b style='color:#f8fafc;'>{now_ist} IST</b>"
+        f"<span style='color:#10b981; font-weight:800;'>● 3-INDEX SYNC LIVE</span> &nbsp;|&nbsp; Time: <b style='color:#f8fafc;'>{sync_ts} IST</b>"
         f"</div></div>",
         unsafe_allow_html=True,
     )
 
     strips_html = ""
     for a in FNO_ASSETS:
-        res = process_asset(a, live_spots, stock_signals)
+        res = process_asset(a, live_spots, stock_signals, sync_ts)
         strips_html += render_slim_strip(a, res)
     st.markdown(strips_html, unsafe_allow_html=True)
 
+    # Calculate Full-Day Counters
     ledger = st.session_state.daily_ledger
-    wins = sum(1 for x in ledger if x["status"] in ("T1_HIT", "T2_HIT"))
-    losses = sum(1 for x in ledger if x["status"] == "SL_HIT")
-    active = sum(1 for x in ledger if x["status"] == "ACTIVE")
+    win_items = [x for x in ledger if x["status"] in ("T1_HIT", "T2_HIT")]
+    loss_items = [x for x in ledger if x["status"] == "SL_HIT"]
+    active_items = [x for x in ledger if x["status"] == "ACTIVE"]
 
-    s1, s2, s3, s4 = st.columns(4)
-    s1.markdown(f"<div class='qp-stat'><div style='font-size:10px;color:#94a3b8;'>TODAY'S SETUPS</div><div class='qp-mono' style='font-size:16px;font-weight:900;'>{len(ledger)}</div></div>", unsafe_allow_html=True)
-    s2.markdown(f"<div class='qp-stat'><div style='font-size:10px;color:#34d399;'>TARGETS HIT ✓</div><div class='qp-mono' style='font-size:16px;font-weight:900;color:#34d399;'>{wins}</div></div>", unsafe_allow_html=True)
-    s3.markdown(f"<div class='qp-stat'><div style='font-size:10px;color:#fb7185;'>STOP-LOSS HIT ✕</div><div class='qp-mono' style='font-size:16px;font-weight:900;color:#fb7185;'>{losses}</div></div>", unsafe_allow_html=True)
-    s4.markdown(f"<div class='qp-stat'><div style='font-size:10px;color:#38bdf8;'>LIVE RUNNING</div><div class='qp-mono' style='font-size:16px;font-weight:900;color:#38bdf8;'>{active}</div></div>", unsafe_allow_html=True)
+    # Interactive Touch Filter Buttons (Tap Targets Hit or Stop-Loss Hit)
+    cur_f = st.session_state.log_filter
+    b1, b2, b3, b4 = st.columns(4)
+    with b1:
+        if st.button(f"📋 TODAY'S SETUPS: {len(ledger)}", type="primary" if cur_f == "ALL" else "secondary", use_container_width=True):
+            st.session_state.log_filter = "ALL"
+    with b2:
+        if st.button(f"🟢 TARGETS HIT ✓: {len(win_items)}", type="primary" if cur_f == "WIN" else "secondary", use_container_width=True):
+            st.session_state.log_filter = "WIN"
+    with b3:
+        if st.button(f"🔴 STOP-LOSS HIT ✕: {len(loss_items)}", type="primary" if cur_f == "LOSS" else "secondary", use_container_width=True):
+            st.session_state.log_filter = "LOSS"
+    with b4:
+        if st.button(f"🔵 LIVE RUNNING: {len(active_items)}", type="primary" if cur_f == "ACTIVE" else "secondary", use_container_width=True):
+            st.session_state.log_filter = "ACTIVE"
 
-    if ledger:
-        st.markdown("<div style='font-size:12px; font-weight:800; color:#94a3b8; margin:10px 0 5px 2px;'>TODAY'S TRADE & HIT LOG (RESETS NEXT DAY)</div>", unsafe_allow_html=True)
+    # Filter Ledger Based on Touched Box
+    if cur_f == "WIN":
+        filtered_list = win_items
+        sec_title = f"🟢 TARGETS HIT RECORD TODAY ({today_str}) — {len(win_items)} TRADES"
+    elif cur_f == "LOSS":
+        filtered_list = loss_items
+        sec_title = f"🔴 STOP-LOSS HIT RECORD TODAY ({today_str}) — {len(loss_items)} TRADES"
+    elif cur_f == "ACTIVE":
+        filtered_list = active_items
+        sec_title = f"🔵 LIVE RUNNING TRADES — {len(active_items)} TRADES"
+    else:
+        filtered_list = ledger
+        sec_title = f"📋 ALL TODAY'S TRADES & HIT LOG ({today_str}) — RESETS NEXT DAY"
+
+    st.markdown(f"<div style='font-size:12px; font-weight:800; color:#cbd5e1; margin:10px 0 6px 2px;'>{sec_title}</div>", unsafe_allow_html=True)
+
+    if filtered_list:
         log_html = ""
-        for item in ledger:
-            st_col = "#10b981" if item["status"] in ("T1_HIT", "T2_HIT") else ("#ef4444" if item["status"] == "SL_HIT" else "#38bdf8")
-            hit_info = f"Hit @ ₹{item['exit_price']:,.2f} ({item['close_time']})" if item["exit_price"] else "Running Live..."
+        for item in filtered_list:
+            is_win = item["status"] in ("T1_HIT", "T2_HIT")
+            is_loss = item["status"] == "SL_HIT"
+            st_col = "#10b981" if is_win else ("#ef4444" if is_loss else "#38bdf8")
+            badge_txt = (
+                f"{item['status']} ✓ @ ₹{item['exit_price']:,.2f} ({item['close_time']})" if is_win else
+                (f"SL HIT ✕ @ ₹{item['exit_price']:,.2f} ({item['close_time']})" if is_loss else "ACTIVE · Running Live...")
+            )
+
             log_html += (
-                f"<div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; "
-                f"background:#0b1120; border-left:4px solid {st_col}; border-radius:6px; padding:6px 12px; margin-bottom:5px; font-size:12px;'>"
-                f"<span><b style='color:#94a3b8;'>[{item['time']}]</b> <b style='color:#f8fafc;'>{item['title']}</b></span>"
-                f"<span class='qp-mono' style='color:#cbd5e1;'>Entry: ₹{item['entry']:,.2f} | T1: ₹{item['t1']:,.2f} | T2: ₹{item['t2']:,.2f} | SL: ₹{item['sl']:,.2f}</span>"
-                f"<span style='color:{st_col}; font-weight:800;'>{item['status']} · {hit_info}</span>"
+                f"<div class='qp-log-card' style='border-left: 5px solid {st_col};'>"
+                f"<div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;'>"
+                f"<span style='font-size:13px; font-weight:900; color:#ffffff;'>{item['title']}</span>"
+                f"<span style='background:{st_col}22; color:{st_col}; border:1px solid {st_col}; padding:2px 8px; border-radius:5px; font-size:11px; font-weight:800;'>{badge_txt}</span>"
                 f"</div>"
+                f"<div class='qp-log-grid qp-mono'>"
+                f"<div><span style='color:#64748b;'>ENTRY TIME:</span> <b style='color:#e2e8f0;'>{item['time']}</b></div>"
+                f"<div><span style='color:#64748b;'>ENTRY PRICE:</span> <b style='color:#ffffff;'>₹{item['entry']:,.2f}</b></div>"
+                f"<div><span style='color:#64748b;'>TARGET 1:</span> <b style='color:#34d399;'>₹{item['t1']:,.2f}</b></div>"
+                f"<div><span style='color:#64748b;'>TARGET 2:</span> <b style='color:#10b981;'>₹{item['t2']:,.2f}</b></div>"
+                f"<div><span style='color:#64748b;'>STOP-LOSS:</span> <b style='color:#fb7185;'>₹{item['sl']:,.2f}</b></div>"
+                f"<div><span style='color:#64748b;'>HIT TIME:</span> <b style='color:{st_col};'>{item['close_time'] or 'Running...'}</b></div>"
+                f"</div></div>"
             )
         st.markdown(log_html, unsafe_allow_html=True)
+    else:
+        st.markdown(
+            "<div style='background:#0b1120; border:1px dashed #334155; border-radius:8px; padding:14px; text-align:center; color:#64748b; font-size:12px;'>"
+            "Is category mein abhi tak koi trade record nahi hai."
+            "</div>",
+            unsafe_allow_html=True,
+        )
 
     if audio_on and st.session_state.beep:
         freq = 880 if st.session_state.beep == "win" else 320
