@@ -208,14 +208,13 @@ FNO_ASSETS = [
     {"id": "SENSEX", "name": "SENSEX", "yf": "^BSESN", "groww": "sp-bse-sensex", "step": 100, "stocks": SENSEX_30_STOCKS},
 ]
 
-# CoinDCX INR Pairs + Chart Symbols (24/7 Active)
 CRYPTO_ASSETS = [
-    {"id": "BTC",  "name": "BITCOIN (BTC)",  "cdx": "BTCINR",  "yf": "BTC-INR"},
-    {"id": "ETH",  "name": "ETHEREUM (ETH)", "cdx": "ETHINR",  "yf": "ETH-INR"},
-    {"id": "SOL",  "name": "SOLANA (SOL)",   "cdx": "SOLINR",  "yf": "SOL-INR"},
-    {"id": "XRP",  "name": "RIPPLE (XRP)",   "cdx": "XRPINR",  "yf": "XRP-INR"},
-    {"id": "DOGE", "name": "DOGECOIN (DOGE)","cdx": "DOGEINR", "yf": "DOGE-INR"},
-    {"id": "BNB",  "name": "BNB (BNB)",      "cdx": "BNBINR",  "yf": "BNB-INR"},
+    {"id": "BTC",  "name": "BITCOIN (BTC)",   "cdx": "BTCINR",  "yf": "BTC-INR"},
+    {"id": "ETH",  "name": "ETHEREUM (ETH)",  "cdx": "ETHINR",  "yf": "ETH-INR"},
+    {"id": "SOL",  "name": "SOLANA (SOL)",    "cdx": "SOLINR",  "yf": "SOL-INR"},
+    {"id": "XRP",  "name": "RIPPLE (XRP)",    "cdx": "XRPINR",  "yf": "XRP-INR"},
+    {"id": "DOGE", "name": "DOGECOIN (DOGE)", "cdx": "DOGEINR", "yf": "DOGE-INR"},
+    {"id": "BNB",  "name": "BNB (BNB)",       "cdx": "BNBINR",  "yf": "BNB-INR"},
 ]
 
 TIMEFRAMES = [
@@ -262,51 +261,6 @@ def is_prime_entry_window():
 # ==========================================
 # CRASH-PROOF & RESTART-PROOF 24-HOUR STORAGE
 # ==========================================
-def _gh_sync_ledger(today_str, payload=None):
-    try:
-        token = st.secrets.get("GH_TOKEN", "")
-        repo = st.secrets.get("GH_REPO", "")
-        if not token or not repo:
-            return None
-        path = f"ledger_{today_str}.json"
-        api_url = f"https://api.github.com/repos/{repo}/contents/{path}"
-        headers = {
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/vnd.github+json",
-            "User-Agent": "QuantPulsePro",
-        }
-        sha = None
-        existing = None
-        try:
-            req = urllib.request.Request(api_url, headers=headers)
-            with urllib.request.urlopen(req, timeout=2.5) as r:
-                res = json.loads(r.read().decode("utf-8"))
-                sha = res.get("sha")
-                existing = json.loads(base64.b64decode(res["content"]).decode("utf-8"))
-        except Exception:
-            pass
-
-        if payload is None:
-            return existing
-
-        body = {
-            "message": f"Sync ledger {today_str}",
-            "content": base64.b64encode(json.dumps(payload).encode("utf-8")).decode("utf-8"),
-        }
-        if sha:
-            body["sha"] = sha
-        req = urllib.request.Request(
-            api_url,
-            data=json.dumps(body).encode("utf-8"),
-            headers=headers,
-            method="PUT",
-        )
-        urllib.request.urlopen(req, timeout=2.5)
-    except Exception:
-        pass
-    return None
-
-
 @st.cache_resource
 def get_global_vault():
     return {
@@ -318,12 +272,13 @@ def get_global_vault():
         "feed_lock": {},
         "last_spots": {},
         "last_save_hash": "",
+        "latest_alert": None,
     }
 
 
 def _vault_filepath(date_str):
     os.makedirs(".qp_vault", exist_ok=True)
-    return f".qp_vault/trades_v5_{date_str}.json"
+    return f".qp_vault/trades_v7_{date_str}.json"
 
 
 def merge_vault_records(vault, external_data):
@@ -389,10 +344,6 @@ def load_daily_vault():
                 except Exception:
                     pass
 
-            gh_data = _gh_sync_ledger(today_str, payload=None)
-            if gh_data:
-                merge_vault_records(vault, gh_data)
-
         qp_b64 = st.query_params.get("v_sync", "")
         if qp_b64:
             try:
@@ -430,10 +381,9 @@ def save_daily_vault(vault):
         except Exception:
             pass
 
-    threading.Thread(target=_gh_sync_ledger, args=(today_str, payload), daemon=True).start()
 
-
-def render_browser_vault_bridge(vault, today_str):
+def render_browser_vault_and_notifier(vault, today_str):
+    """Inbuilt 24h localStorage Sync + Instant Push Notification + Chime Beep (No external setup needed)."""
     with vault["lock"]:
         payload = {
             "date": today_str,
@@ -441,13 +391,18 @@ def render_browser_vault_bridge(vault, today_str):
             "outer_status": vault["outer_status"],
             "daily_ledger": vault["daily_ledger"],
         }
+        alert_obj = vault.get("latest_alert")
+
     encoded = base64.urlsafe_b64encode(json.dumps(payload).encode("utf-8")).decode("utf-8")
     server_count = len(payload["daily_ledger"])
+    alert_id = alert_obj["id"] if alert_obj else ""
+    alert_title = alert_obj["title"].replace('"', "'") if alert_obj else ""
+    alert_body = alert_obj["body"].replace('"', "'") if alert_obj else ""
 
     components.html(f"""
     <script>
       (function() {{
-        const KEY = "qp_vault_v5_{today_str}";
+        const KEY = "qp_vault_v7_{today_str}";
         const serverB64 = "{encoded}";
         const serverCount = {server_count};
         const savedB64 = localStorage.getItem(KEY);
@@ -477,6 +432,33 @@ def render_browser_vault_bridge(vault, today_str):
           window.parent.history.replaceState(null, "", url.toString());
           window.parent.location.reload();
         }}
+
+        // Auto-request browser notification permission on first load
+        try {{
+          if ("Notification" in window && Notification.permission === "default") {{
+            Notification.requestPermission();
+          }}
+        }} catch(e) {{}}
+
+        // Fire Instant Phone/Desktop Notification + Sound Beep on New Trade or Target/SL Hit
+        const alertId = "{alert_id}";
+        if (alertId && localStorage.getItem("qp_last_notified") !== alertId) {{
+          localStorage.setItem("qp_last_notified", alertId);
+          try {{
+            if ("Notification" in window && Notification.permission === "granted") {{
+              new Notification("{alert_title}", {{ body: "{alert_body}", requireInteraction: true }});
+            }}
+          }} catch(e) {{}}
+          try {{
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(880, ctx.currentTime);
+            osc.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.22);
+          }} catch(e) {{}}
+        }}
       }})();
     </script>
     """, height=0, width=0)
@@ -500,7 +482,6 @@ def http_json(url, headers=None, timeout=2.0):
 # LIVE SPOT ENGINES: NSE/BSE + COINDCX INR
 # ==========================================
 def fetch_coindcx_inr_prices():
-    """Fetches real-time INR tickers directly from CoinDCX public API."""
     try:
         data = http_json(f"https://api.coindcx.com/exchange/ticker?_={int(time.time() * 1000)}", timeout=2.0)
         wanted = {c["cdx"]: c["id"] for c in CRYPTO_ASSETS}
@@ -708,6 +689,7 @@ def calc_adx(candles, p=14):
 
 
 def analyze_tf_strict(candles):
+    """All-Criteria Confluence Check (EMA 9/21/50/100 + VWAP + Fibonacci + S&R + ADX + RSI + Volume)."""
     if len(candles) < 25:
         return None
     closes = [c["c"] for c in candles]
@@ -886,7 +868,7 @@ def scan_all_markets_cached():
             for cname, sdata in ex.map(_scan_stock_detail, candidate_stocks):
                 stock_setups[cname] = sdata
 
-    # Scan 24/7 CoinDCX Crypto Coins across 5m, 15m, 30m, 1D
+    # Scan 24/7 CoinDCX Crypto (Spot BUY Setups)
     crypto_setups = {}
 
     def _scan_crypto_detail(c_obj):
@@ -902,16 +884,12 @@ def scan_all_markets_cached():
                 tf_res[lbl] = analyze_tf_strict(candles)
 
         bull_tfs = [lbl for lbl in ("5m", "15m", "30m", "1D") if tf_res.get(lbl) and tf_res[lbl]["bias"] == "BULL"]
-        bear_tfs = [lbl for lbl in ("5m", "15m", "30m", "1D") if tf_res.get(lbl) and tf_res[lbl]["bias"] == "BEAR"]
 
         side = None
         aligned = []
         if len(bull_tfs) >= 2:
             side = "BUY"
             aligned = bull_tfs
-        elif len(bear_tfs) >= 2:
-            side = "SELL"
-            aligned = bear_tfs
 
         ref = tf_res.get("5m") or tf_res.get("15m")
         atr = ref["atr"] if ref else max(0.05, spot_p * 0.006)
@@ -933,9 +911,26 @@ def scan_all_markets_cached():
 
 
 # ==========================================
-# PRO TRADE ENGINE (INDICES + STOCKS + CRYPTO)
+# PRO TRADE ENGINE + INBUILT ALERT DISPATCHER
 # ==========================================
-def _process_single_trade_hit(cur, live_price, sync_ts):
+def _trigger_notification(vault, event_type, tr):
+    alert_id = f"{tr['uid']}_{event_type}"
+    tf_lbl = tr.get("tf", "5m")
+    cat = tr.get("category", "INDEX")
+    if event_type == "NEW":
+        title = f"🚀 NEW {cat} SETUP [{tf_lbl}]: {tr['title']}"
+        body = f"Entry: ₹{tr['entry']:,.2f} | T1: ₹{tr['t1']:,.2f} | T2: ₹{tr['t2']:,.2f} | SL: ₹{tr['sl']:,.2f}"
+    elif event_type in ("T1 HIT", "T2 HIT"):
+        title = f"🟢 {event_type} [{tf_lbl}]: {tr['title']}"
+        body = f"Hit @ ₹{tr['hit_price']:,.2f} ({tr['hit_time']}) | Entry was ₹{tr['entry']:,.2f}"
+    else:
+        title = f"🔴 SL HIT [{tf_lbl}]: {tr['title']}"
+        body = f"SL Hit @ ₹{tr['hit_price']:,.2f} ({tr['hit_time']}) | Entry was ₹{tr['entry']:,.2f}"
+
+    vault["latest_alert"] = {"id": alert_id, "title": title, "body": body}
+
+
+def _process_single_trade_hit(vault, cur, live_price, sync_ts):
     side = cur["side"]
     changed = False
     if side == "BUY":
@@ -945,11 +940,13 @@ def _process_single_trade_hit(cur, live_price, sync_ts):
             cur["hit_price"] = round(live_price, 2)
             cur["sl"] = cur["entry"]
             cur["trailed"] = True
+            _trigger_notification(vault, "T1 HIT", cur)
             changed = True
         if live_price >= cur["t2"]:
             cur["status"] = "T2 HIT"
             cur["hit_time"] = sync_ts
             cur["hit_price"] = round(live_price, 2)
+            _trigger_notification(vault, "T2 HIT", cur)
             changed = True
         elif live_price <= cur["sl"]:
             if cur["status"] == "T1 HIT":
@@ -958,6 +955,7 @@ def _process_single_trade_hit(cur, live_price, sync_ts):
                 cur["status"] = "SL HIT"
                 cur["hit_time"] = sync_ts
                 cur["hit_price"] = round(live_price, 2)
+                _trigger_notification(vault, "SL HIT", cur)
             changed = True
     else:
         if cur["status"] == "LIVE" and live_price <= cur["t1"]:
@@ -966,11 +964,13 @@ def _process_single_trade_hit(cur, live_price, sync_ts):
             cur["hit_price"] = round(live_price, 2)
             cur["sl"] = cur["entry"]
             cur["trailed"] = True
+            _trigger_notification(vault, "T1 HIT", cur)
             changed = True
         if live_price <= cur["t2"]:
             cur["status"] = "T2 HIT"
             cur["hit_time"] = sync_ts
             cur["hit_price"] = round(live_price, 2)
+            _trigger_notification(vault, "T2 HIT", cur)
             changed = True
         elif live_price >= cur["sl"]:
             if cur["status"] == "T1 HIT":
@@ -979,6 +979,7 @@ def _process_single_trade_hit(cur, live_price, sync_ts):
                 cur["status"] = "SL HIT"
                 cur["hit_time"] = sync_ts
                 cur["hit_price"] = round(live_price, 2)
+                _trigger_notification(vault, "SL HIT", cur)
             changed = True
     return changed
 
@@ -988,7 +989,7 @@ def evaluate_all_trades(vault, spots, index_setups, stock_setups, stock_prices, 
     prime_window = is_prime_entry_window()
 
     with vault["lock"]:
-        # A. F&O Indices
+        # A. F&O Indices (BUY & SELL)
         for asset in FNO_ASSETS:
             aid = asset["id"]
             if aid not in spots:
@@ -1008,7 +1009,7 @@ def evaluate_all_trades(vault, spots, index_setups, stock_setups, stock_prices, 
                 cur = vault["active_tf_trades"].get(tkey)
 
                 if cur and cur["status"] in ("LIVE", "T1 HIT"):
-                    if _process_single_trade_hit(cur, spot, sync_ts):
+                    if _process_single_trade_hit(vault, cur, spot, sync_ts):
                         vault["outer_status"][aid] = cur
                         dirty = True
 
@@ -1060,14 +1061,15 @@ def evaluate_all_trades(vault, spots, index_setups, stock_setups, stock_prices, 
                     }
                     vault["active_tf_trades"][tkey] = new_tr
                     vault["daily_ledger"].insert(0, new_tr)
+                    _trigger_notification(vault, "NEW", new_tr)
                     dirty = True
 
-        # B. NSE Stocks
+        # B. NSE Stocks (BUY & SELL)
         for tkey, cur in list(vault["active_tf_trades"].items()):
             if cur.get("category") == "STOCK" and cur["status"] in ("LIVE", "T1 HIT"):
                 sym_ns = f"{cur['aid']}.NS"
                 st_price = stock_prices.get(sym_ns, 0.0)
-                if st_price > 0 and _process_single_trade_hit(cur, st_price, sync_ts):
+                if st_price > 0 and _process_single_trade_hit(vault, cur, st_price, sync_ts):
                     dirty = True
 
         for cname, sdata in stock_setups.items():
@@ -1128,16 +1130,17 @@ def evaluate_all_trades(vault, spots, index_setups, stock_setups, stock_prices, 
                     }
                     vault["active_tf_trades"][tkey] = new_tr
                     vault["daily_ledger"].insert(0, new_tr)
+                    _trigger_notification(vault, "NEW", new_tr)
                     dirty = True
 
-        # C. 24/7 CoinDCX Crypto (Runs 24 hours without NSE time block!)
+        # C. 24/7 CoinDCX Crypto (Spot BUY Setups)
         for tkey, cur in list(vault["active_tf_trades"].items()):
             if cur.get("category") == "CRYPTO" and cur["status"] in ("LIVE", "T1 HIT"):
                 cid = cur["aid"]
                 c_price = cdx_prices.get(cid, (0.0, 0.0))[0]
                 if c_price <= 0:
                     c_price = crypto_setups.get(cid, {}).get("price", 0.0)
-                if c_price > 0 and _process_single_trade_hit(cur, c_price, sync_ts):
+                if c_price > 0 and _process_single_trade_hit(vault, cur, c_price, sync_ts):
                     dirty = True
 
         for cid, cdata in crypto_setups.items():
@@ -1155,26 +1158,15 @@ def evaluate_all_trades(vault, spots, index_setups, stock_setups, stock_prices, 
                 tf_info = tf_res.get(lbl) or {}
                 tf_bias = tf_info.get("bias", "NEUT")
 
-                tf_side = None
-                if master_side == "BUY" and tf_bias == "BULL" and lbl in aligned_tfs:
-                    tf_side = "BUY"
-                elif master_side == "SELL" and tf_bias == "BEAR" and lbl in aligned_tfs:
-                    tf_side = "SELL"
-
-                if can_open and tf_side in ("BUY", "SELL"):
+                if can_open and master_side == "BUY" and tf_bias == "BULL" and lbl in aligned_tfs:
                     raw_atr = tf_info.get("atr") or cdata.get("atr", max(0.05, c_price * 0.006))
                     atr = max(raw_atr, c_price * 0.003)
                     mult = TF_RISK_PARAMS.get(lbl, {"t1": 1.25, "t2": 2.15, "sl": 1.15})
-                    title_txt = f"{tf_side} {cid}/INR (CoinDCX)"
+                    title_txt = f"BUY {cid}/INR (CoinDCX)"
 
-                    if tf_side == "BUY":
-                        t1 = round(c_price + atr * mult["t1"], 2)
-                        t2 = round(c_price + atr * mult["t2"], 2)
-                        sl = round(c_price - atr * mult["sl"], 2)
-                    else:
-                        t1 = round(c_price - atr * mult["t1"], 2)
-                        t2 = round(c_price - atr * mult["t2"], 2)
-                        sl = round(c_price + atr * mult["sl"], 2)
+                    t1 = round(c_price + atr * mult["t1"], 2)
+                    t2 = round(c_price + atr * mult["t2"], 2)
+                    sl = round(c_price - atr * mult["sl"], 2)
 
                     uid = f"{int(time.time() * 1000)}_CRY_{cid}_{lbl}"
                     new_tr = {
@@ -1183,7 +1175,7 @@ def evaluate_all_trades(vault, spots, index_setups, stock_setups, stock_prices, 
                         "aid": cid,
                         "name": cdata["name"],
                         "tf": lbl,
-                        "side": tf_side,
+                        "side": "BUY",
                         "title": title_txt,
                         "entry": round(c_price, 2),
                         "t1": t1,
@@ -1197,6 +1189,7 @@ def evaluate_all_trades(vault, spots, index_setups, stock_setups, stock_prices, 
                     }
                     vault["active_tf_trades"][tkey] = new_tr
                     vault["daily_ledger"].insert(0, new_tr)
+                    _trigger_notification(vault, "NEW", new_tr)
                     dirty = True
 
     if dirty:
@@ -1218,7 +1211,7 @@ def render_live_dashboard():
     index_setups, stock_setups, stock_prices, crypto_setups = scan_all_markets_cached()
     evaluate_all_trades(vault, spots, index_setups, stock_setups, stock_prices, crypto_setups, cdx_prices, sync_ts)
 
-    render_browser_vault_bridge(vault, today_str)
+    render_browser_vault_and_notifier(vault, today_str)
 
     # Top Bar: Indices + CoinDCX BTC/ETH/SOL Live Strip
     idx_parts = []
@@ -1260,6 +1253,7 @@ def render_live_dashboard():
         f'<span class="live-dot"></span>'
         f'<span style="font-weight:900;font-size:15px;letter-spacing:0.4px;color:#f8fafc;">QUANTPULSE PRO</span>'
         f'<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:5px;background:#0f172a;border:1px solid #1e293b;color:{mkt_col};">{mkt_msg}</span>'
+        f'<span style="font-size:10px;font-weight:800;padding:2px 7px;border-radius:5px;background:rgba(16,185,129,0.18);border:1px solid #10b981;color:#6ee7b7;">🔔 AUTO ALERTS ON</span>'
         f'</div>'
         f'<div style="display:flex;flex-wrap:wrap;gap:6px;">{idx_html}</div>'
         f'<div class="qp-mono" style="font-size:11px;color:#94a3b8;font-weight:700;">SYNC • {sync_ts} IST</div>'
@@ -1372,7 +1366,7 @@ def render_live_dashboard():
         )
         st.markdown(strip_html, unsafe_allow_html=True)
 
-    # Full-Day Ledger Stats (6 Filter Tabs: ALL, TARGETS, SL, LIVE, STOCKS, CRYPTO)
+    # Full-Day Ledger Stats (6 Filter Tabs)
     with vault["lock"]:
         ledger = list(vault["daily_ledger"])
 
@@ -1427,7 +1421,7 @@ def render_live_dashboard():
 
     # Bottom Cards: STRICTLY SEPARATE PER TIMEFRAME & ASSET
     if not shown:
-        st.markdown('<div class="qp-log-card" style="color:#64748b;font-size:12px;">Abhi tak koi setup trigger nahi hua — jab bhi Index, Stock ya CoinDCX Crypto mein saare criteria match honge, yahan alag timeframe box mein dikhega.</div>', unsafe_allow_html=True)
+        st.markdown('<div class="qp-log-card" style="color:#64748b;font-size:12px;">Abhi tak koi setup trigger nahi hua — jaise hi Index, NSE Stock ya CoinDCX Crypto mein saare criteria match honge, aapko turant notification aur yahan alag box milega.</div>', unsafe_allow_html=True)
     else:
         for item in shown:
             st_lbl = item["status"]
