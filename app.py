@@ -1,6 +1,6 @@
 import json
-import math
 import time
+import concurrent.futures
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone, timedelta
@@ -8,7 +8,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 st.set_page_config(
-    page_title="QuantPulse Pro — Live F&O + CoinDCX Crypto",
+    page_title="QuantPulse Pro — Index Breadth + Live F&O & CoinDCX",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -19,58 +19,76 @@ st.set_page_config(
 st.markdown("""
 <style>
   .stApp { background-color: #060913; color: #e2e8f0; }
-  .block-container { padding: 0.55rem 0.9rem 1.5rem 0.9rem !important; max-width: 1580px !important; }
+  .block-container { padding: 0.5rem 0.85rem 1.5rem 0.85rem !important; max-width: 1580px !important; }
   header[data-testid="stHeader"] { display: none; }
   .qp-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
   
-  .qp-card {
-    border-radius: 10px; padding: 10px 12px; border: 2px solid #1e293b;
-    background: linear-gradient(145deg, #0f172a, #111827); margin-bottom: 8px;
+  /* Ultra-Slim Horizontal Trade Strip */
+  .qp-strip {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; border-radius: 8px; padding: 8px 12px; margin-bottom: 6px;
+    border: 1.5px solid #1e293b; background: linear-gradient(90deg, #0f172a, #111827);
   }
-  .qp-buy { border-color: #38bdf8; }
-  .qp-sell { border-color: #f59e0b; background: linear-gradient(145deg, #0f172a, #1c1322); }
+  .qp-buy { border-color: #38bdf8; border-left: 5px solid #38bdf8; }
+  .qp-sell { border-color: #f59e0b; border-left: 5px solid #f59e0b; background: linear-gradient(90deg, #0f172a, #1c1322); }
   .qp-green {
-    border-color: #10b981 !important;
-    background: linear-gradient(145deg, rgba(6,78,59,0.95), rgba(4,120,87,0.78)) !important;
-    box-shadow: 0 0 18px rgba(16,185,129,0.35);
+    border-color: #10b981 !important; border-left: 5px solid #10b981 !important;
+    background: linear-gradient(90deg, rgba(6,78,59,0.92), rgba(4,120,87,0.72)) !important;
   }
   .qp-red {
-    border-color: #ef4444 !important;
-    background: linear-gradient(145deg, rgba(127,29,29,0.95), rgba(185,28,28,0.70)) !important;
-    box-shadow: 0 0 18px rgba(239,68,68,0.35);
+    border-color: #ef4444 !important; border-left: 5px solid #ef4444 !important;
+    background: linear-gradient(90deg, rgba(127,29,29,0.92), rgba(185,28,28,0.68)) !important;
   }
+  .qp-wait { border-color: #334155; border-left: 5px solid #475569; opacity: 0.88; }
+
   .qp-pill {
-    display: inline-block; padding: 2px 6px; border-radius: 4px;
-    font-size: 10px; font-weight: 800; margin-right: 3px;
+    display: inline-block; padding: 1px 5px; border-radius: 4px;
+    font-size: 10px; font-weight: 800; margin-right: 2px;
   }
   .qp-bull { background: rgba(16,185,129,0.22); color: #34d399; border: 1px solid rgba(16,185,129,0.45); }
   .qp-bear { background: rgba(244,63,94,0.22); color: #fb7185; border: 1px solid rgba(244,63,94,0.45); }
   .qp-neut { background: rgba(51,65,85,0.45); color: #94a3b8; border: 1px solid #334155; }
-  
-  .qp-action-box {
-    margin-top: 7px; padding: 7px 9px; border-radius: 7px;
-    background: rgba(2, 6, 23, 0.78); border-left: 4px solid #38bdf8;
-    font-size: 12px; line-height: 1.4;
-  }
-  .qp-stat { background: #0f172a; border: 1px solid #1e293b; border-radius: 8px; padding: 7px 10px; }
+  .qp-stat { background: #0f172a; border: 1px solid #1e293b; border-radius: 7px; padding: 6px 10px; text-align: center; }
 </style>
 """, unsafe_allow_html=True)
 
 # ==========================================
-# ASSETS: INDIAN F&O + COINDCX INR CRYPTO
+# SILENT BACKEND CONSTITUENT STOCKS LISTS
 # ==========================================
+NIFTY_STOCKS = [
+    "RELIANCE.NS", "HDFCBANK.NS", "ICICIBANK.NS", "INFY.NS", "TCS.NS",
+    "ITC.NS", "LT.NS", "BHARTIARTL.NS", "SBIN.NS", "AXISBANK.NS",
+    "KOTAKBANK.NS", "HINDUNILVR.NS", "BAJFINANCE.NS", "M&M.NS", "SUNPHARMA.NS",
+    "MARUTI.NS", "TATAMOTORS.NS", "NTPC.NS", "TITAN.NS", "ULTRACEMCO.NS",
+    "TATASTEEL.NS", "POWERGRID.NS", "ADANIENT.NS", "ASIANPAINT.NS", "HCLTECH.NS"
+]
+
+BANKNIFTY_STOCKS = [
+    "HDFCBANK.NS", "ICICIBANK.NS", "SBIN.NS", "KOTAKBANK.NS", "AXISBANK.NS",
+    "INDUSINDBK.NS", "BANKBARODA.NS", "PNB.NS", "FEDERALBNK.NS", "AUBANK.NS",
+    "CANBK.NS", "IDFCFIRSTB.NS"
+]
+
+SENSEX_STOCKS = [
+    "RELIANCE.NS", "HDFCBANK.NS", "ICICIBANK.NS", "INFY.NS", "TCS.NS",
+    "ITC.NS", "LT.NS", "BHARTIARTL.NS", "SBIN.NS", "AXISBANK.NS",
+    "KOTAKBANK.NS", "HINDUNILVR.NS", "BAJFINANCE.NS", "M&M.NS", "SUNPHARMA.NS"
+]
+
+ALL_BACKEND_STOCKS = sorted(list(set(NIFTY_STOCKS + BANKNIFTY_STOCKS + SENSEX_STOCKS)))
+
 FNO_ASSETS = [
-    {"id": "NIFTY", "name": "NIFTY 50", "ex": "NSE F&O", "yf": "^NSEI", "upstox": "NSE_INDEX|Nifty 50", "lot": 75, "step": 50, "crypto": False},
-    {"id": "BANKNIFTY", "name": "BANK NIFTY", "ex": "NSE F&O", "yf": "^NSEBANK", "upstox": "NSE_INDEX|Nifty Bank", "lot": 30, "step": 100, "crypto": False},
-    {"id": "SENSEX", "name": "SENSEX", "ex": "BSE F&O", "yf": "^BSESN", "upstox": "BSE_INDEX|SENSEX", "lot": 20, "step": 100, "crypto": False},
+    {"id": "NIFTY", "name": "NIFTY 50", "yf": "^NSEI", "upstox": "NSE_INDEX|Nifty 50", "step": 50, "stocks": NIFTY_STOCKS, "crypto": False},
+    {"id": "BANKNIFTY", "name": "BANK NIFTY", "yf": "^NSEBANK", "upstox": "NSE_INDEX|Nifty Bank", "step": 100, "stocks": BANKNIFTY_STOCKS, "crypto": False},
+    {"id": "SENSEX", "name": "SENSEX", "yf": "^BSESN", "upstox": "BSE_INDEX|SENSEX", "step": 100, "stocks": SENSEX_STOCKS, "crypto": False},
 ]
 
 CRYPTO_ASSETS = [
-    {"id": "BTCINR", "name": "BITCOIN (BTC)", "ex": "CoinDCX INR", "cdx_pair": "I-BTC_INR", "cdx_market": "BTCINR", "yf": "BTC-INR", "step": 500, "crypto": True},
-    {"id": "ETHINR", "name": "ETHEREUM (ETH)", "ex": "CoinDCX INR", "cdx_pair": "I-ETH_INR", "cdx_market": "ETHINR", "yf": "ETH-INR", "step": 50, "crypto": True},
-    {"id": "SOLINR", "name": "SOLANA (SOL)", "ex": "CoinDCX INR", "cdx_pair": "I-SOL_INR", "cdx_market": "SOLINR", "yf": "SOL-INR", "step": 10, "crypto": True},
-    {"id": "XRPINR", "name": "RIPPLE (XRP)", "ex": "CoinDCX INR", "cdx_pair": "I-XRP_INR", "cdx_market": "XRPINR", "yf": "XRP-INR", "step": 1, "crypto": True},
-    {"id": "DOGEINR", "name": "DOGECOIN (DOGE)", "ex": "CoinDCX INR", "cdx_pair": "I-DOGE_INR", "cdx_market": "DOGEINR", "yf": "DOGE-INR", "step": 0.5, "crypto": True},
+    {"id": "BTCINR", "name": "BITCOIN (BTC)", "cdx_pair": "I-BTC_INR", "cdx_market": "BTCINR", "yf": "BTC-INR", "step": 500, "crypto": True},
+    {"id": "ETHINR", "name": "ETHEREUM (ETH)", "cdx_pair": "I-ETH_INR", "cdx_market": "ETHINR", "yf": "ETH-INR", "step": 50, "crypto": True},
+    {"id": "SOLINR", "name": "SOLANA (SOL)", "cdx_pair": "I-SOL_INR", "cdx_market": "SOLINR", "yf": "SOL-INR", "step": 10, "crypto": True},
+    {"id": "XRPINR", "name": "RIPPLE (XRP)", "cdx_pair": "I-XRP_INR", "cdx_market": "XRPINR", "yf": "XRP-INR", "step": 1, "crypto": True},
+    {"id": "DOGEINR", "name": "DOGECOIN (DOGE)", "cdx_pair": "I-DOGE_INR", "cdx_market": "DOGEINR", "yf": "DOGE-INR", "step": 0.5, "crypto": True},
 ]
 
 TIMEFRAMES = [
@@ -89,12 +107,12 @@ def get_ist_now():
 def is_indian_market_open():
     now = get_ist_now()
     if now.weekday() >= 5:
-        return False, "Weekend (Market Closed)"
+        return False, "Weekend (Closed)"
     mins = now.hour * 60 + now.minute
-    if 555 <= mins <= 930:  # 9:15 AM to 3:30 PM IST
+    if 555 <= mins <= 930:
         return True, "LIVE (9:15 AM - 3:30 PM)"
     elif mins < 555:
-        return False, "Pre-Open (Starts 9:15 AM)"
+        return False, "Pre-Open (9:15 AM)"
     return False, "Closed (3:30 PM Over)"
 
 
@@ -105,7 +123,7 @@ def http_json(url, headers=None, timeout=4):
 
 
 # ==========================================
-# LIVE DATA FETCHERS (YAHOO, UPSTOX, COINDCX)
+# LIVE DATA FETCHERS
 # ==========================================
 def fetch_upstox_ltp(token):
     if not token:
@@ -130,7 +148,6 @@ def fetch_upstox_ltp(token):
 
 
 def fetch_coindcx_tickers():
-    """Fetches real-time INR prices directly from CoinDCX Public API (No API key required)."""
     try:
         rows = http_json("https://api.coindcx.com/exchange/ticker", timeout=4)
         out = {}
@@ -139,15 +156,13 @@ def fetch_coindcx_tickers():
             out[mkt] = {
                 "last": float(r.get("last_price", 0)),
                 "change_pct": float(r.get("change_24_hour", 0)),
-                "high": float(r.get("high", 0)),
-                "low": float(r.get("low", 0)),
             }
         return out
     except Exception:
         return {}
 
 
-@st.cache_data(ttl=20, show_spinner=False)
+@st.cache_data(ttl=7, show_spinner=False)
 def fetch_candles(yf_symbol, interval, rng):
     try:
         url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(yf_symbol)}?interval={interval}&range={rng}"
@@ -166,7 +181,7 @@ def fetch_candles(yf_symbol, interval, rng):
 
 
 # ==========================================
-# TECHNICAL INDICATORS & MULTI-TF ENGINE
+# TECHNICAL INDICATORS & SILENT STOCK ENGINE
 # ==========================================
 def calc_ema(vals, p):
     if not vals:
@@ -231,7 +246,11 @@ def analyze_tf(candles):
     lb = candles[-35:]
     sh, sl = max(c["h"] for c in lb), min(c["l"] for c in lb)
     rng = max(atr * 0.5, sh - sl)
-    fib50, fib618, fib382 = sl + rng * 0.5, sl + rng * 0.618, sl + rng * 0.382
+    fib50 = sl + rng * 0.5
+
+    # Support & Resistance Breakout Check
+    res_lvl = max(c["h"] for c in candles[-15:-1]) if len(candles) > 15 else sh
+    sup_lvl = min(c["l"] for c in candles[-15:-1]) if len(candles) > 15 else sl
 
     bull_pts, bear_pts = 0, 0
     if e9 > e21:
@@ -250,9 +269,13 @@ def analyze_tf(candles):
         bull_pts += 1
     else:
         bear_pts += 1
-    if 53 < rsi < 78:
+    if last["c"] >= res_lvl * 0.999:
         bull_pts += 1
-    elif 22 < rsi < 47:
+    elif last["c"] <= sup_lvl * 1.001:
+        bear_pts += 1
+    if 52 < rsi < 78:
+        bull_pts += 1
+    elif 22 < rsi < 48:
         bear_pts += 1
     if adx >= 18:
         if e9 > e21:
@@ -267,65 +290,89 @@ def analyze_tf(candles):
     else:
         sig = "NEUTRAL"
 
-    return {"e9": e9, "e21": e21, "e50": e50, "e100": e100, "rsi": rsi, "atr": atr, "adx": adx, "vwap": vwap, "fib618": fib618, "fib382": fib382, "sh": sh, "sl": sl, "sig": sig}
+    return {"atr": atr, "sig": sig, "res": res_lvl, "sup": sup_lvl}
+
+
+def analyze_single_stock_silent(sym):
+    """Runs silently in background on 5m candles using exact user criteria."""
+    spot, prev, c5 = fetch_candles(sym, "5m", "5d")
+    if spot <= 0 or len(c5) < 15:
+        return sym, "NEUTRAL"
+    res = analyze_tf(c5)
+    if not res:
+        return sym, "NEUTRAL"
+    # Combine technical signal + intraday price direction
+    if res["sig"] == "BULLISH" and spot >= prev * 0.998:
+        return sym, "BULLISH"
+    elif res["sig"] == "BEARISH" and spot <= prev * 1.002:
+        return sym, "BEARISH"
+    return sym, "NEUTRAL"
+
+
+@st.cache_data(ttl=8, show_spinner=False)
+def scan_all_constituent_stocks():
+    """Parallel silent scan of all Nifty, BankNifty & Sensex constituent stocks every 8s."""
+    results = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
+        futs = [ex.submit(analyze_single_stock_silent, s) for s in ALL_BACKEND_STOCKS]
+        for f in concurrent.futures.as_completed(futs):
+            sym, sig = f.result()
+            results[sym] = sig
+    return results
 
 
 # ==========================================
-# SESSION STATE INIT
+# DAILY PERSISTENT STATE (RESETS ONLY NEXT DAY)
 # ==========================================
-if "trades" not in st.session_state:
-    st.session_state.trades = {}
-    st.session_state.wins = 0
-    st.session_state.losses = 0
-    st.session_state.logs = []
+today_str = get_ist_now().strftime("%Y-%m-%d")
+
+if "trade_date" not in st.session_state or st.session_state.trade_date != today_str:
+    st.session_state.trade_date = today_str
+    st.session_state.active_trades = {}     # Current live box per asset
+    st.session_state.daily_ledger = []      # Permanent full-day history (never disappears today)
     st.session_state.beep = None
 
 # ==========================================
-# HEADER CONTROLS
+# COMPACT TOP BAR
 # ==========================================
 mkt_open, mkt_text = is_indian_market_open()
-ist_time_str = get_ist_now().strftime("%I:%M:%S %p IST")
+ist_now_str = get_ist_now().strftime("%I:%M:%S %p IST")
 
-c1, c2, c3, c4 = st.columns([2.6, 2.2, 1.3, 0.9])
+c1, c2, c3, c4 = st.columns([2.7, 2.1, 1.3, 0.9])
 with c1:
     badge_col = "#34d399" if mkt_open else "#fbbf24"
     st.markdown(
-        f"### ⚡ QuantPulse Pro <span style='font-size:11px; color:{badge_col}; background:rgba(16,185,129,0.12); padding:2px 8px; border-radius:10px; border:1px solid {badge_col};'>NSE/BSE: {mkt_text} · CoinDCX: 24/7 LIVE</span>",
+        f"#### ⚡ QuantPulse Pro <span style='font-size:11px; color:{badge_col}; background:rgba(16,185,129,0.12); padding:2px 8px; border-radius:10px; border:1px solid {badge_col};'>NSE/BSE: {mkt_text} · CoinDCX: 24/7</span>",
         unsafe_allow_html=True,
     )
 with c2:
-    upstox_token = st.text_input("Upstox", type="password", label_visibility="collapsed", placeholder="Optional: Upstox Token (Blank = Free Auto Live)")
+    upstox_token = st.text_input("Upstox", type="password", label_visibility="collapsed", placeholder="Optional: Upstox Token (Blank = Free Live)")
 with c3:
-    min_tf_match = st.selectbox("TF Match", [2, 3, 4], index=1, format_func=lambda x: f"Min {x}/5 Timeframes Match", label_visibility="collapsed")
+    min_tf_match = st.selectbox("TF Match", [2, 3, 4], index=1, format_func=lambda x: f"Min {x}/5 TF + Stocks Sync", label_visibility="collapsed")
 with c4:
-    audio_on = st.toggle("🔔 Sound", value=True)
+    audio_on = st.toggle("🔔 Alert", value=True)
 
 
 # ==========================================
-# CORE SCANNER & CLEAR ACTION GENERATOR
+# CORE SCANNER: STOCKS BREADTH + INDEX S&R
 # ==========================================
-def process_asset(asset, upstox_ltp, cdx_tickers):
+def process_asset(asset, upstox_ltp, cdx_tickers, stock_signals):
     aid = asset["id"]
     is_crypto = asset["crypto"]
 
     spot, prev, c1m = fetch_candles(asset["yf"], "1m", "1d")
-    src = "Yahoo Live"
 
-    # Override with exact Upstox LTP for Indian Indices if provided
     if not is_crypto and aid in upstox_ltp and upstox_ltp[aid] > 0:
         spot = upstox_ltp[aid]
-        src = "Upstox Live"
         if c1m:
             c1m[-1]["c"] = spot
 
-    # Override with exact CoinDCX INR Live Price for Crypto
     if is_crypto:
         cdx = cdx_tickers.get(asset["cdx_market"]) or cdx_tickers.get(asset["cdx_pair"])
         if cdx and cdx["last"] > 0:
             spot = cdx["last"]
             chg_pct = cdx["change_pct"]
             prev = spot / (1 + chg_pct / 100.0) if chg_pct != -100 else spot
-            src = "CoinDCX INR Live"
             if c1m:
                 c1m[-1]["c"] = spot
 
@@ -345,233 +392,277 @@ def process_asset(asset, upstox_ltp, cdx_tickers):
                 tfs[tf_label] = an
 
     if spot <= 0 or not tfs:
-        return {"error": f"{asset['name']}: Live feed connect ho raha hai..."}
+        return {"error": f"{asset['name']}: Connecting live feed..."}
+
+    # Silent Backend Stock Breadth Calculation for Indian Indices
+    stock_bias = "ANY"
+    breadth_tag = ""
+    if not is_crypto:
+        const_stocks = asset["stocks"]
+        b_cnt = sum(1 for s in const_stocks if stock_signals.get(s) == "BULLISH")
+        s_cnt = sum(1 for s in const_stocks if stock_signals.get(s) == "BEARISH")
+        tot = len(const_stocks)
+        breadth_tag = f"Stocks: {b_cnt}▲ / {s_cnt}▼"
+        if b_cnt > s_cnt and b_cnt >= int(tot * 0.32):
+            stock_bias = "BUY"
+        elif s_cnt > b_cnt and s_cnt >= int(tot * 0.32):
+            stock_bias = "SELL"
+        else:
+            stock_bias = "SIDEWAYS"
 
     bull_list = [tf for tf, d in tfs.items() if d["sig"] == "BULLISH"]
     bear_list = [tf for tf, d in tfs.items() if d["sig"] == "BEARISH"]
     ref_tf = tfs.get("5m") or tfs.get("1m") or list(tfs.values())[0]
 
-    # Decide best active timeframe group & direction
+    # Strict Direction Gate: Index TFs + Constituent Stocks Must Align
     direction = None
     active_tfs = []
     if len(bull_list) >= min_tf_match and len(bull_list) > len(bear_list):
-        direction = "BUY"
-        active_tfs = bull_list
+        if is_crypto or stock_bias == "BUY":
+            direction = "BUY"
+            active_tfs = bull_list
     elif len(bear_list) >= min_tf_match and len(bear_list) > len(bull_list):
-        direction = "SELL"
-        active_tfs = bear_list
-    elif len(bull_list) > 0 and len(bear_list) == 0:
-        direction = "BUY"
-        active_tfs = bull_list
-    elif len(bear_list) > 0 and len(bull_list) == 0:
-        direction = "SELL"
-        active_tfs = bear_list
+        if is_crypto or stock_bias == "SELL":
+            direction = "SELL"
+            active_tfs = bear_list
 
-    # Trade Execution & Auto-Tracking
-    tr = st.session_state.trades.get(aid)
-    if tr is None or tr["status"] in ("T2_HIT", "SL_HIT"):
-        if direction:
-            risk = max(ref_tf["atr"] * 1.5, spot * (0.004 if is_crypto else 0.0012))
-            if direction == "BUY":
-                sl = spot - risk
-                t1 = spot + risk * 1.4
-                t2 = spot + risk * 2.2
-            else:
-                sl = spot + risk
-                t1 = spot - risk * 1.4
-                t2 = spot - risk * 2.2
+    # Manage Active Trade & Permanent Daily Ledger
+    tr = st.session_state.active_trades.get(aid)
 
-            strike = round(spot / asset["step"]) * asset["step"]
-            tf_str = "+".join(active_tfs[:3])
+    # Open new trade ONLY if no active running trade exists for this asset
+    if (tr is None or tr["status"] in ("T2_HIT", "SL_HIT")) and direction:
+        risk = max(ref_tf["atr"] * 1.4, spot * (0.004 if is_crypto else 0.0012))
+        if direction == "BUY":
+            sl = spot - risk
+            t1 = spot + risk * 1.4
+            t2 = spot + risk * 2.2
+        else:
+            sl = spot + risk
+            t1 = spot - risk * 1.4
+            t2 = spot - risk * 2.2
 
-            if is_crypto:
-                if direction == "BUY":
-                    headline = f"🟢 BUY ON COINDCX ({tf_str} Bullish)"
-                    detail = f"₹{spot:,.2f} par Buy karein → Target ₹{t1:,.2f} se ₹{t2:,.2f} tak jayega. SL ₹{sl:,.2f} rakhein."
-                else:
-                    headline = f"🔴 SELL / AVOID ({tf_str} Bearish)"
-                    detail = f"Market neeche ja raha hai (₹{spot:,.2f}). Naya Buy na karein, ₹{t1:,.2f} - ₹{t2:,.2f} support tak gir sakta hai."
-            else:
-                if direction == "BUY":
-                    headline = f"🟢 CALL (CE) BUY — {aid} {int(strike)} CE"
-                    detail = f"[{tf_str} UP] Spot ₹{spot:,.2f} se upar ₹{t1:,.2f} → ₹{t2:,.2f} tak jayega. Stop-Loss: ₹{sl:,.2f}"
-                else:
-                    headline = f"🔴 PUT (PE) BUY — {aid} {int(strike)} PE"
-                    detail = f"[{tf_str} DOWN] Spot ₹{spot:,.2f} se neeche ₹{t1:,.2f} → ₹{t2:,.2f} tak girega. Stop-Loss: ₹{sl:,.2f}"
+        strike = round(spot / asset["step"]) * asset["step"]
+        tf_str = "+".join(active_tfs[:3])
+        now_t = get_ist_now().strftime("%I:%M:%S %p")
 
-            tr = {
-                "dir": direction,
-                "headline": headline,
-                "detail": detail,
-                "tfs_used": tf_str,
-                "entry": spot,
-                "sl": sl,
-                "t1": t1,
-                "t2": t2,
-                "status": "ACTIVE",
-            }
-            st.session_state.trades[aid] = tr
-            st.session_state.logs.insert(0, f"[{get_ist_now().strftime('%H:%M:%S')}] {aid} ({tf_str}): {headline} @ ₹{spot:,.2f}")
+        if is_crypto:
+            call_title = f"{'BUY' if direction == 'BUY' else 'SELL/SHORT'} {aid} ({tf_str})"
+        else:
+            opt_type = "CE" if direction == "BUY" else "PE"
+            call_title = f"BUY {aid} {int(strike)} {opt_type} ({tf_str})"
 
-    # Check Live Target / Stop-Loss Hits
-    if tr:
+        trade_id = f"{aid}_{int(time.time())}"
+        tr = {
+            "uid": trade_id,
+            "time": now_t,
+            "asset": aid,
+            "dir": direction,
+            "title": call_title,
+            "tfs_used": tf_str,
+            "entry": spot,
+            "sl": sl,
+            "t1": t1,
+            "t2": t2,
+            "exit_price": None,
+            "status": "ACTIVE",
+        }
+        st.session_state.active_trades[aid] = tr
+        st.session_state.daily_ledger.insert(0, tr)
+
+    # Live Check for Target Hit or Stop-Loss Hit (Updates BOTH live box & permanent ledger)
+    if tr and tr["status"] in ("ACTIVE", "T1_HIT"):
         if (tr["dir"] == "BUY" and spot >= tr["t2"]) or (tr["dir"] == "SELL" and spot <= tr["t2"]):
-            if tr["status"] in ("ACTIVE", "T1_HIT"):
-                st.session_state.wins += 1
-                st.session_state.beep = "win"
-                st.session_state.logs.insert(0, f"[{get_ist_now().strftime('%H:%M:%S')}] 🎯 {aid} TARGET 2 HIT @ ₹{spot:,.2f}!")
             tr["status"] = "T2_HIT"
+            tr["exit_price"] = spot
+            tr["close_time"] = get_ist_now().strftime("%I:%M:%S %p")
+            st.session_state.beep = "win"
         elif ((tr["dir"] == "BUY" and spot >= tr["t1"]) or (tr["dir"] == "SELL" and spot <= tr["t1"])) and tr["status"] == "ACTIVE":
             tr["status"] = "T1_HIT"
-            tr["sl"] = tr["entry"]  # Trail SL to Cost
-            st.session_state.wins += 1
+            tr["exit_price"] = spot
+            tr["sl"] = tr["entry"]  # Trail SL to Entry Cost
             st.session_state.beep = "win"
-            st.session_state.logs.insert(0, f"[{get_ist_now().strftime('%H:%M:%S')}] ✅ {aid} TARGET 1 HIT @ ₹{spot:,.2f}! (SL Cost par shift)")
-        elif ((tr["dir"] == "BUY" and spot <= tr["sl"]) or (tr["dir"] == "SELL" and spot >= tr["sl"])) and tr["status"] == "ACTIVE":
-            tr["status"] = "SL_HIT"
-            st.session_state.losses += 1
-            st.session_state.beep = "loss"
-            st.session_state.logs.insert(0, f"[{get_ist_now().strftime('%H:%M:%S')}] 🛑 {aid} STOP-LOSS HIT @ ₹{spot:,.2f}!")
+        elif (tr["dir"] == "BUY" and spot <= tr["sl"]) or (tr["dir"] == "SELL" and spot >= tr["sl"]):
+            if tr["status"] == "T1_HIT":
+                # Already booked T1, trailed SL hit at cost -> counts as T1 Win
+                tr["status"] = "T1_HIT"
+            else:
+                tr["status"] = "SL_HIT"
+                tr["exit_price"] = spot
+                tr["close_time"] = get_ist_now().strftime("%I:%M:%S %p")
+                st.session_state.beep = "loss"
 
-    return {"spot": spot, "prev": prev, "src": src, "tfs": tfs, "trade": tr, "bull_list": bull_list, "bear_list": bear_list}
+    return {"spot": spot, "prev": prev, "tfs": tfs, "trade": tr, "breadth": breadth_tag}
 
 
-def render_card_html(asset, res):
+def render_slim_strip(asset, res):
     if "error" in res:
-        return f"<div class='qp-card'><b style='color:#fbbf24;'>{res['error']}</b></div>"
+        return f"<div class='qp-strip qp-wait'><span style='color:#fbbf24; font-size:12px;'>{res['error']}</span></div>"
 
-    spot, prev, tr = res["spot"], res["prev"], res["trade"]
+    spot, prev, tr, breadth = res["spot"], res["prev"], res["trade"], res["breadth"]
     chg = spot - prev
     chg_pct = (chg / prev * 100) if prev else 0
     chg_col = "#34d399" if chg >= 0 else "#fb7185"
 
-    cls = "qp-card"
-    status_badge = "SCANNING (WAIT)"
+    strip_cls = "qp-strip "
+    badge_txt = "WAIT / SIDEWAYS"
     badge_bg = "#334155"
-    border_accent = "#64748b"
 
     if tr:
         if tr["status"] in ("T1_HIT", "T2_HIT"):
-            cls += " qp-green"
-            status_badge = "TARGET 2 HIT ✓" if tr["status"] == "T2_HIT" else "TARGET 1 HIT ✓"
+            strip_cls += "qp-green"
+            badge_txt = "TARGET 2 HIT ✓" if tr["status"] == "T2_HIT" else "TARGET 1 HIT ✓"
             badge_bg = "#059669"
-            border_accent = "#10b981"
         elif tr["status"] == "SL_HIT":
-            cls += " qp-red"
-            status_badge = "SL HIT ✕"
+            strip_cls += "qp-red"
+            badge_txt = "SL HIT ✕"
             badge_bg = "#dc2626"
-            border_accent = "#ef4444"
         else:
-            cls += " qp-buy" if tr["dir"] == "BUY" else " qp-sell"
-            status_badge = f"ACTIVE · {tr['tfs_used']}"
+            strip_cls += "qp-buy" if tr["dir"] == "BUY" else "qp-sell"
+            badge_txt = f"ACTIVE · {tr['tfs_used']}"
             badge_bg = "#0284c7" if tr["dir"] == "BUY" else "#d97706"
-            border_accent = "#38bdf8" if tr["dir"] == "BUY" else "#f59e0b"
+    else:
+        strip_cls += "qp-wait"
 
-    # Timeframe Pills (1m, 5m, 15m, 30m, 1D)
     tf_pills = ""
     for tf, _, _ in TIMEFRAMES:
         sig = res["tfs"].get(tf, {}).get("sig", "NEUTRAL")
         p_cls = "qp-bull" if sig == "BULLISH" else ("qp-bear" if sig == "BEARISH" else "qp-neut")
-        arrow = "▲" if sig == "BULLISH" else ("▼" if sig == "BEARISH" else "•")
-        tf_pills += f"<span class='qp-pill {p_cls}'>{tf} {arrow}</span>"
+        arr = "▲" if sig == "BULLISH" else ("▼" if sig == "BEARISH" else "•")
+        tf_pills += f"<span class='qp-pill {p_cls}'>{tf}{arr}</span>"
+
+    breadth_html = f"<span style='font-size:10px; color:#94a3b8; background:#020617; padding:2px 6px; border-radius:4px; border:1px solid #1e293b;'>{breadth}</span>" if breadth else ""
 
     if tr:
-        action_block = (
-            f"<div class='qp-action-box' style='border-left-color:{border_accent};'>"
-            f"<div style='font-weight:800; font-size:13px; color:#ffffff; margin-bottom:2px;'>{tr['headline']}</div>"
-            f"<div style='color:#cbd5e1; font-size:11.5px;'>{tr['detail']}</div>"
-            f"<div class='qp-mono' style='display:flex; justify-content:space-between; margin-top:6px; padding-top:5px; border-top:1px solid rgba(148,163,184,0.2); font-size:11px;'>"
-            f"<span><b style='color:#94a3b8;'>ENTRY:</b> ₹{tr['entry']:,.2f}</span>"
-            f"<span><b style='color:#fb7185;'>SL:</b> ₹{tr['sl']:,.2f}</span>"
-            f"<span><b style='color:#34d399;'>T1:</b> ₹{tr['t1']:,.2f}</span>"
-            f"<span><b style='color:#6ee7b7;'>T2:</b> ₹{tr['t2']:,.2f}</span>"
-            f"</div></div>"
+        trade_html = (
+            f"<div style='display:flex; align-items:center; gap:12px; flex-wrap:wrap;'>"
+            f"<span style='font-weight:900; font-size:13.5px; color:#ffffff;'>{tr['title']}</span>"
+            f"<span class='qp-mono' style='font-size:12px; color:#e2e8f0;'>"
+            f"<b>ENTRY:</b> ₹{tr['entry']:,.2f} &nbsp;|&nbsp; "
+            f"<span style='color:#fca5a5;'><b>SL:</b> ₹{tr['sl']:,.2f}</span> &nbsp;|&nbsp; "
+            f"<span style='color:#6ee7b7;'><b>T1:</b> ₹{tr['t1']:,.2f}</span> &nbsp;|&nbsp; "
+            f"<span style='color:#34d399;'><b>T2:</b> ₹{tr['t2']:,.2f}</span>"
+            f"</span></div>"
         )
     else:
-        action_block = (
-            f"<div class='qp-action-box' style='border-left-color:#64748b;'>"
-            f"<div style='font-weight:700; color:#94a3b8;'>⏳ ABHI KOI CLEAR TRADE NAHI (SIDEWAYS)</div>"
-            f"<div style='color:#64748b; font-size:11px;'>Kam se kam {min_tf_match} timeframes ek direction mein aane ka wait karein.</div>"
-            f"</div>"
-        )
+        trade_html = "<span style='font-size:12px; color:#94a3b8; font-weight:600;'>Scanning constituent stocks & index S/R — No clear breakout yet</span>"
 
-    return (
-        f"<div class='{cls}'>"
-        f"<div style='display:flex; justify-content:space-between; align-items:center;'>"
-        f"<div><span style='font-weight:800; font-size:15px; color:#fff;'>{asset['name']}</span> "
-        f"<span style='font-size:10px; color:#94a3b8;'>({res['src']})</span></div>"
-        f"<span style='background:{badge_bg}; color:#fff; font-size:10px; font-weight:800; padding:2px 7px; border-radius:5px;'>{status_badge}</span>"
-        f"</div>"
-        f"<div style='display:flex; justify-content:space-between; align-items:baseline; margin:4px 0 6px 0;'>"
-        f"<span class='qp-mono' style='font-size:21px; font-weight:800; color:#ffffff;'>₹{spot:,.2f}</span>"
-        f"<span class='qp-mono' style='font-size:12px; font-weight:700; color:{chg_col};'>{chg:+,.2f} ({chg_pct:+.2f}%)</span>"
-        f"</div>"
-        f"<div>{tf_pills}</div>"
-        f"{action_block}"
-        f"</div>"
-    )
+    return f"""
+    <div class="{strip_cls}">
+      <div style="display:flex; align-items:center; gap:10px; min-width:255px;">
+        <div>
+          <span style="font-weight:900; font-size:14px; color:#f8fafc;">{asset['name']}</span>
+          <span class="qp-mono" style="font-weight:800; font-size:14px; color:#ffffff; margin-left:6px;">₹{spot:,.2f}</span>
+          <span class="qp-mono" style="font-size:11px; color:{chg_col}; margin-left:4px;">({chg:+.1f} / {chg_pct:+.2f}%)</span>
+        </div>
+      </div>
+      <div>{tf_pills} {breadth_html}</div>
+      <div>{trade_html}</div>
+      <div>
+        <span style="background:{badge_bg}; color:#fff; padding:3px 9px; border-radius:5px; font-size:10.5px; font-weight:900; letter-spacing:0.4px;">
+          {badge_txt}
+        </span>
+      </div>
+    </div>
+    """
 
 
 # ==========================================
-# AUTO-REFRESH LIVE TERMINAL (NO PAGE BLINK)
+# LIVE AUTO-REFRESHING ENGINE (EVERY 8 SEC)
 # ==========================================
 @st.fragment(run_every=8)
-def live_dashboard():
-    st.session_state.beep = None
+def live_scanner_board():
     upstox_ltp = fetch_upstox_ltp(upstox_token)
     cdx_tickers = fetch_coindcx_tickers()
+    stock_signals = scan_all_constituent_stocks()
 
-    fno_results = {a["id"]: process_asset(a, upstox_ltp, cdx_tickers) for a in FNO_ASSETS}
-    crypto_results = {a["id"]: process_asset(a, upstox_ltp, cdx_tickers) for a in CRYPTO_ASSETS}
-    st.session_state.logs = st.session_state.logs[:25]
+    fno_results = [(a, process_asset(a, upstox_ltp, cdx_tickers, stock_signals)) for a in FNO_ASSETS]
+    crypto_results = [(a, process_asset(a, upstox_ltp, cdx_tickers, stock_signals)) for a in CRYPTO_ASSETS]
+
+    # Daily Accuracy & Scoreboard from Permanent Ledger
+    ledger = st.session_state.daily_ledger
+    total_given = len(ledger)
+    targets_hit = sum(1 for x in ledger if x["status"] in ("T1_HIT", "T2_HIT"))
+    sl_hit = sum(1 for x in ledger if x["status"] == "SL_HIT")
+    running_cnt = sum(1 for x in ledger if x["status"] == "ACTIVE")
+    closed_cnt = targets_hit + sl_hit
+    acc = (targets_hit / closed_cnt * 100) if closed_cnt > 0 else 0.0
+
+    s1, s2, s3, s4, s5, s6 = st.columns(6)
+    s1.markdown(f"<div class='qp-stat'><span style='font-size:10px;color:#94a3b8;'>TODAY TRADES</span><br><b class='qp-mono' style='font-size:15px;'>{total_given}</b></div>", unsafe_allow_html=True)
+    s2.markdown(f"<div class='qp-stat'><span style='font-size:10px;color:#34d399;'>TARGET HIT ✓</span><br><b class='qp-mono' style='font-size:15px;color:#34d399;'>{targets_hit}</b></div>", unsafe_allow_html=True)
+    s3.markdown(f"<div class='qp-stat'><span style='font-size:10px;color:#fb7185;'>SL HIT ✕</span><br><b class='qp-mono' style='font-size:15px;color:#fb7185;'>{sl_hit}</b></div>", unsafe_allow_html=True)
+    s4.markdown(f"<div class='qp-stat'><span style='font-size:10px;color:#38bdf8;'>RUNNING</span><br><b class='qp-mono' style='font-size:15px;color:#38bdf8;'>{running_cnt}</b></div>", unsafe_allow_html=True)
+    s5.markdown(f"<div class='qp-stat'><span style='font-size:10px;color:#fbbf24;'>ACCURACY</span><br><b class='qp-mono' style='font-size:15px;color:#fbbf24;'>{acc:.0f}%</b></div>", unsafe_allow_html=True)
+    s6.markdown(f"<div class='qp-stat'><span style='font-size:10px;color:#94a3b8;'>LIVE SCAN (8s)</span><br><b class='qp-mono' style='font-size:13px;'>{get_ist_now().strftime('%H:%M:%S')}</b></div>", unsafe_allow_html=True)
+
+    st.markdown("<div style='height:6px;'></div>", unsafe_allow_html=True)
+
+    tab_fno, tab_crypto = st.tabs([
+        "🇮🇳 INDIAN F&O (NIFTY 50 · BANK NIFTY · SENSEX)",
+        "🪙 COINDCX CRYPTO LIVE (INR)",
+    ])
+
+    with tab_fno:
+        for asset, res in fno_results:
+            st.markdown(render_slim_strip(asset, res), unsafe_allow_html=True)
+
+    with tab_crypto:
+        for asset, res in crypto_results:
+            st.markdown(render_slim_strip(asset, res), unsafe_allow_html=True)
+
+    # ==========================================
+    # FULL-DAY PERSISTENT TRADE LEDGER (NEVER DISAPPEARS TODAY)
+    # ==========================================
+    st.markdown(
+        f"<div style='margin-top:10px; margin-bottom:5px; font-size:12px; font-weight:800; color:#cbd5e1;'>"
+        f"📋 TODAY'S FULL TRADE LOG ({today_str}) — Total: {total_given} | Target Hit: {targets_hit} | SL Hit: {sl_hit} (Stays saved all day)</div>",
+        unsafe_allow_html=True,
+    )
+
+    if not ledger:
+        st.markdown(
+            "<div style='padding:8px 12px; border-radius:7px; background:#0f172a; border:1px solid #1e293b; color:#64748b; font-size:12px;'>"
+            "Aaj abhi tak koi trade generate nahi hua hai. Jaise hi stocks + index match honge, yahan permanently save hota jayega.</div>",
+            unsafe_allow_html=True,
+        )
+    else:
+        for item in ledger:
+            st_code = item["status"]
+            if st_code in ("T1_HIT", "T2_HIT"):
+                row_cls = "qp-strip qp-green"
+                st_lbl = f"{'TARGET 2 HIT ✓' if st_code == 'T2_HIT' else 'TARGET 1 HIT ✓'} @ ₹{item['exit_price']:,.2f}"
+                b_col = "#059669"
+            elif st_code == "SL_HIT":
+                row_cls = "qp-strip qp-red"
+                st_lbl = f"SL HIT ✕ @ ₹{item['exit_price']:,.2f}"
+                b_col = "#dc2626"
+            else:
+                row_cls = "qp-strip qp-buy" if item["dir"] == "BUY" else "qp-strip qp-sell"
+                st_lbl = "RUNNING ⏳"
+                b_col = "#0284c7" if item["dir"] == "BUY" else "#d97706"
+
+            st.markdown(
+                f"<div class='{row_cls}' style='padding:6px 10px; margin-bottom:4px;'>"
+                f"<div class='qp-mono' style='font-size:11.5px; color:#e2e8f0;'>"
+                f"<span style='color:#94a3b8;'>[{item['time']}]</span> &nbsp;"
+                f"<b style='color:#fff; font-size:12.5px;'>{item['title']}</b> &nbsp;|&nbsp; "
+                f"Entry: <b>₹{item['entry']:,.2f}</b> &nbsp;|&nbsp; "
+                f"SL: <span style='color:#fca5a5;'>₹{item['sl']:,.2f}</span> &nbsp;|&nbsp; "
+                f"T1: <span style='color:#6ee7b7;'>₹{item['t1']:,.2f}</span> &nbsp;|&nbsp; "
+                f"T2: <span style='color:#34d399;'>₹{item['t2']:,.2f}</span>"
+                f"</div>"
+                f"<div><span style='background:{b_col}; color:#fff; padding:2px 8px; border-radius:4px; font-size:10px; font-weight:900;'>{st_lbl}</span></div>"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
 
     if audio_on and st.session_state.beep:
-        freq = 920 if st.session_state.beep == "win" else 230
+        freq = 880 if st.session_state.beep == "win" else 240
+        st.session_state.beep = None
         components.html(
-            f"<script>try{{const c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value={freq};g.gain.value=0.08;o.start();o.stop(c.currentTime+0.18);}}catch(_){{}}</script>",
+            f"<script>try{{const c=new(window.AudioContext||window.webkitAudioContext)();const o=c.createOscillator();o.frequency.value={freq};o.connect(c.destination);o.start();o.stop(c.currentTime+0.25);}}catch(e){{}}</script>",
             height=0,
         )
 
-    # Summary Bar
-    tot = st.session_state.wins + st.session_state.losses
-    acc = f"{(st.session_state.wins / tot * 100):.1f}%" if tot > 0 else "--%"
-    s1, s2, s3, s4 = st.columns(4)
-    s1.markdown(f"<div class='qp-stat'><div style='font-size:10px;color:#94a3b8;'>TARGET HIT (GREEN)</div><div class='qp-mono' style='font-size:18px;font-weight:800;color:#34d399;'>{st.session_state.wins}</div></div>", unsafe_allow_html=True)
-    s2.markdown(f"<div class='qp-stat'><div style='font-size:10px;color:#94a3b8;'>SL HIT (RED)</div><div class='qp-mono' style='font-size:18px;font-weight:800;color:#fb7185;'>{st.session_state.losses}</div></div>", unsafe_allow_html=True)
-    s3.markdown(f"<div class='qp-stat'><div style='font-size:10px;color:#94a3b8;'>ACCURACY</div><div class='qp-mono' style='font-size:18px;font-weight:800;color:#38bdf8;'>{acc}</div></div>", unsafe_allow_html=True)
-    s4.markdown(f"<div class='qp-stat'><div style='font-size:10px;color:#94a3b8;'>LAST AUTO-SYNC</div><div class='qp-mono' style='font-size:16px;font-weight:800;color:#fff;'>{get_ist_now().strftime('%I:%M:%S %p')}</div></div>", unsafe_allow_html=True)
 
-    # TABS: F&O INDICES & COINDCX CRYPTO
-    tab1, tab2, tab3 = st.tabs(["🇮🇳 NIFTY · BANKNIFTY · SENSEX (F&O)", "🪙 COINDCX CRYPTO LIVE (INR ₹)", "📜 LIVE TRADE LOGS"])
-
-    with tab1:
-        cols = st.columns(3)
-        for idx, a in enumerate(FNO_ASSETS):
-            with cols[idx]:
-                st.markdown(render_card_html(a, fno_results[a["id"]]), unsafe_allow_html=True)
-
-    with tab2:
-        c_row1 = st.columns(3)
-        for idx, a in enumerate(CRYPTO_ASSETS[:3]):
-            with c_row1[idx]:
-                st.markdown(render_card_html(a, crypto_results[a["id"]]), unsafe_allow_html=True)
-        c_row2 = st.columns(2)
-        for idx, a in enumerate(CRYPTO_ASSETS[3:]):
-            with c_row2[idx]:
-                st.markdown(render_card_html(a, crypto_results[a["id"]]), unsafe_allow_html=True)
-
-    with tab3:
-        if st.button("Reset Session Stats"):
-            st.session_state.trades = {}
-            st.session_state.wins = 0
-            st.session_state.losses = 0
-            st.session_state.logs = []
-            st.rerun()
-        if not st.session_state.logs:
-            st.info("Abhi tak koi naya signal trigger nahi hua hai. Auto-scan chalu hai...")
-        else:
-            for log in st.session_state.logs:
-                st.code(log, language=None)
-
-
-live_dashboard()
+live_scanner_board()
