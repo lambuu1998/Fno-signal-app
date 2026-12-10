@@ -1,5 +1,8 @@
+import os
+import glob
 import json
 import time
+import threading
 import concurrent.futures
 import urllib.parse
 import urllib.request
@@ -180,6 +183,84 @@ def is_indian_market_open():
     return False, "Closed (3:30 PM Over)"
 
 
+# ==========================================
+# REFRESH-PROOF 24-HOUR PERSISTENT STORAGE
+# Survives unlimited browser reloads until 12:00 AM IST!
+# ==========================================
+@st.cache_resource
+def get_global_vault():
+    return {
+        "lock": threading.Lock(),
+        "date": "",
+        "active_trades": {},
+        "daily_ledger": [],
+    }
+
+
+def _vault_filepath(date_str):
+    return f"/tmp/quantpulse_trades_{date_str}.json"
+
+
+def load_daily_vault():
+    vault = get_global_vault()
+    today_str = get_ist_now().strftime("%Y-%m-%d")
+
+    with vault["lock"]:
+        if vault["date"] != today_str:
+            # Clean up previous day's files automatically after midnight 12:00 AM
+            for old_f in glob.glob("/tmp/quantpulse_trades_*.json"):
+                if today_str not in old_f:
+                    try:
+                        os.remove(old_f)
+                    except Exception:
+                        pass
+
+            vault["date"] = today_str
+            vault["active_trades"] = {}
+            vault["daily_ledger"] = []
+
+            # Restore from disk if exists for today
+            fpath = _vault_filepath(today_str)
+            if os.path.exists(fpath):
+                try:
+                    with open(fpath, "r", encoding="utf-8") as f:
+                        saved = json.load(f)
+                        vault["active_trades"] = saved.get("active_trades", {})
+                        vault["daily_ledger"] = saved.get("daily_ledger", [])
+                except Exception:
+                    pass
+
+        # Re-link active_trades references to exact objects inside daily_ledger
+        for aid, tr in list(vault["active_trades"].items()):
+            tid = tr.get("uid")
+            for item in vault["daily_ledger"]:
+                if item.get("uid") == tid:
+                    vault["active_trades"][aid] = item
+                    break
+
+    return vault, today_str
+
+
+def save_daily_vault(vault):
+    today_str = vault["date"]
+    if not today_str:
+        return
+    fpath = _vault_filepath(today_str)
+    tmp_path = f"{fpath}.tmp"
+    try:
+        with vault["lock"]:
+            payload = {
+                "date": today_str,
+                "active_trades": vault["active_trades"],
+                "daily_ledger": vault["daily_ledger"],
+            }
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(payload, f)
+            os.replace(tmp_path, fpath)
+    except Exception:
+        pass
+
+
 def http_json(url, headers=None, timeout=2.5):
     default_headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36",
@@ -241,7 +322,6 @@ def fetch_yahoo_instant_spot(yf_symbol):
 
 
 def get_synchronized_spots():
-    """Fetches NIFTY, BANK NIFTY, and SENSEX simultaneously at the exact same timestamp."""
     spots = {}
     sync_ts = get_ist_now().strftime("%I:%M:%S %p")
     with concurrent.futures.ThreadPoolExecutor(max_workers=7) as ex:
@@ -424,19 +504,15 @@ def scan_all_constituent_stocks():
 
 
 # ==========================================
-# FULL-DAY PERSISTENT STATE (AUTO-RESETS NEXT DAY)
+# SESSION UI PREFERENCES ONLY
 # ==========================================
-today_str = get_ist_now().strftime("%Y-%m-%d")
-
-if "trade_date" not in st.session_state or st.session_state.trade_date != today_str:
-    st.session_state.trade_date = today_str
-    st.session_state.active_trades = {}
-    st.session_state.daily_ledger = []
+if "beep" not in st.session_state:
     st.session_state.beep = None
-    st.session_state.log_filter = "ALL"
-
 if "log_filter" not in st.session_state:
     st.session_state.log_filter = "ALL"
+
+# Load Refresh-Proof Persistent Vault
+vault, today_str = load_daily_vault()
 
 # ==========================================
 # COMPACT CLEAN HEADER
@@ -459,7 +535,7 @@ with c3:
 # ==========================================
 # CORE SCANNER: SYNCHRONIZED 3-INDEX ENGINE
 # ==========================================
-def process_asset(asset, live_spots, stock_signals, sync_ts):
+def process_asset(asset, live_spots, stock_signals, sync_ts, vault):
     aid = asset["id"]
     c_spot, c_prev, c1m = fetch_candles_cached(asset["yf"], "1m", "1d")
 
@@ -511,8 +587,10 @@ def process_asset(asset, live_spots, stock_signals, sync_ts):
         direction = "SELL"
         active_tfs = bear_list
 
-    tr = st.session_state.active_trades.get(aid)
+    changed = False
+    tr = vault["active_trades"].get(aid)
 
+    # Open New Trade Only When Previous Trade Is Closed (T2_HIT or SL_HIT)
     if (tr is None or tr["status"] in ("T2_HIT", "SL_HIT")) and direction:
         risk = max(ref_tf["atr"] * 1.4, spot * 0.0012)
         if direction == "BUY":
@@ -530,6 +608,7 @@ def process_asset(asset, live_spots, stock_signals, sync_ts):
         opt_type = "CE" if direction == "BUY" else "PE"
 
         tr = {
+            "uid": f"{aid}_{int(time.time() * 1000)}",
             "time": now_t,
             "asset": aid,
             "dir": direction,
@@ -545,34 +624,46 @@ def process_asset(asset, live_spots, stock_signals, sync_ts):
             "close_time": None,
             "status": "ACTIVE",
         }
-        st.session_state.active_trades[aid] = tr
-        st.session_state.daily_ledger.insert(0, tr)
+        with vault["lock"]:
+            vault["active_trades"][aid] = tr
+            vault["daily_ledger"].insert(0, tr)
+        changed = True
 
+    # Real-Time Check for Target 1, Target 2, or Stop-Loss Hit
     if tr and tr["status"] in ("ACTIVE", "T1_HIT"):
         now_hit_t = get_ist_now().strftime("%I:%M:%S %p")
         if (tr["dir"] == "BUY" and spot >= tr["t2"]) or (tr["dir"] == "SELL" and spot <= tr["t2"]):
-            if tr["t1_hit_price"] is None:
-                tr["t1_hit_price"] = spot
-                tr["t1_hit_time"] = now_hit_t
-            tr["status"] = "T2_HIT"
-            tr["exit_price"] = spot
-            tr["close_time"] = now_hit_t
-            st.session_state.beep = "win"
-        elif ((tr["dir"] == "BUY" and spot >= tr["t1"]) or (tr["dir"] == "SELL" and spot <= tr["t1"])) and tr["status"] == "ACTIVE":
-            tr["status"] = "T1_HIT"
-            tr["t1_hit_price"] = spot
-            tr["t1_hit_time"] = now_hit_t
-            tr["exit_price"] = spot
-            tr["sl"] = tr["entry"]
-            st.session_state.beep = "win"
-        elif (tr["dir"] == "BUY" and spot <= tr["sl"]) or (tr["dir"] == "SELL" and spot >= tr["sl"]):
-            if tr["status"] == "T1_HIT":
-                tr["close_time"] = now_hit_t
-            else:
-                tr["status"] = "SL_HIT"
+            with vault["lock"]:
+                if tr["t1_hit_price"] is None:
+                    tr["t1_hit_price"] = spot
+                    tr["t1_hit_time"] = now_hit_t
+                tr["status"] = "T2_HIT"
                 tr["exit_price"] = spot
                 tr["close_time"] = now_hit_t
-                st.session_state.beep = "loss"
+            st.session_state.beep = "win"
+            changed = True
+        elif ((tr["dir"] == "BUY" and spot >= tr["t1"]) or (tr["dir"] == "SELL" and spot <= tr["t1"])) and tr["status"] == "ACTIVE":
+            with vault["lock"]:
+                tr["status"] = "T1_HIT"
+                tr["t1_hit_price"] = spot
+                tr["t1_hit_time"] = now_hit_t
+                tr["exit_price"] = spot
+                tr["sl"] = tr["entry"]
+            st.session_state.beep = "win"
+            changed = True
+        elif (tr["dir"] == "BUY" and spot <= tr["sl"]) or (tr["dir"] == "SELL" and spot >= tr["sl"]):
+            with vault["lock"]:
+                if tr["status"] == "T1_HIT":
+                    tr["close_time"] = now_hit_t
+                else:
+                    tr["status"] = "SL_HIT"
+                    tr["exit_price"] = spot
+                    tr["close_time"] = now_hit_t
+                    st.session_state.beep = "loss"
+            changed = True
+
+    if changed:
+        save_daily_vault(vault)
 
     return {"spot": spot, "prev": prev, "tfs": tfs, "trade": tr, "breadth": breadth_tag, "src": feed_src, "tick_t": tick_t}
 
@@ -656,6 +747,7 @@ def render_slim_strip(asset, res):
 # ==========================================
 @st.fragment(run_every=1.5)
 def render_live_scanner():
+    vault, today_str = load_daily_vault()
     live_spots, sync_ts = get_synchronized_spots()
     stock_signals = scan_all_constituent_stocks()
 
@@ -679,24 +771,24 @@ def render_live_scanner():
         f"<div class='qp-topbar'>"
         f"<div style='display:flex; gap:8px; flex-wrap:wrap;'>{idx_cards}</div>"
         f"<div class='qp-mono' style='font-size:11.5px; color:#94a3b8;'>"
-        f"<span style='color:#10b981; font-weight:800;'>● 3-INDEX SYNC LIVE</span> &nbsp;|&nbsp; Time: <b style='color:#f8fafc;'>{sync_ts} IST</b>"
+        f"<span style='color:#10b981; font-weight:800;'>● 3-INDEX SYNC LIVE</span> &nbsp;|&nbsp; Time: <b style='color:#f8fafc;'>{sync_ts} IST</b> &nbsp;|&nbsp; <span style='color:#38bdf8;'>🔒 24H Saved ({today_str})</span>"
         f"</div></div>",
         unsafe_allow_html=True,
     )
 
     strips_html = ""
     for a in FNO_ASSETS:
-        res = process_asset(a, live_spots, stock_signals, sync_ts)
+        res = process_asset(a, live_spots, stock_signals, sync_ts, vault)
         strips_html += render_slim_strip(a, res)
     st.markdown(strips_html, unsafe_allow_html=True)
 
-    # Calculate Full-Day Counters
-    ledger = st.session_state.daily_ledger
+    # Read from Refresh-Proof Persistent Ledger
+    ledger = list(vault["daily_ledger"])
     win_items = [x for x in ledger if x["status"] in ("T1_HIT", "T2_HIT")]
     loss_items = [x for x in ledger if x["status"] == "SL_HIT"]
     active_items = [x for x in ledger if x["status"] == "ACTIVE"]
 
-    # Interactive Touch Filter Buttons (Tap Targets Hit or Stop-Loss Hit)
+    # Interactive Touch Filter Buttons
     cur_f = st.session_state.log_filter
     b1, b2, b3, b4 = st.columns(4)
     with b1:
@@ -712,7 +804,6 @@ def render_live_scanner():
         if st.button(f"🔵 LIVE RUNNING: {len(active_items)}", type="primary" if cur_f == "ACTIVE" else "secondary", use_container_width=True):
             st.session_state.log_filter = "ACTIVE"
 
-    # Filter Ledger Based on Touched Box
     if cur_f == "WIN":
         filtered_list = win_items
         sec_title = f"🟢 TARGETS HIT RECORD TODAY ({today_str}) — {len(win_items)} TRADES"
@@ -724,7 +815,7 @@ def render_live_scanner():
         sec_title = f"🔵 LIVE RUNNING TRADES — {len(active_items)} TRADES"
     else:
         filtered_list = ledger
-        sec_title = f"📋 ALL TODAY'S TRADES & HIT LOG ({today_str}) — RESETS NEXT DAY"
+        sec_title = f"📋 ALL TODAY'S TRADES & HIT LOG ({today_str}) — SAVED TILL 12:00 AM IST"
 
     st.markdown(f"<div style='font-size:12px; font-weight:800; color:#cbd5e1; margin:10px 0 6px 2px;'>{sec_title}</div>", unsafe_allow_html=True)
 
