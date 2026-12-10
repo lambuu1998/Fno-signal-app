@@ -47,6 +47,7 @@ st.markdown("""
     background: #0f172a; border: 1px solid #1e293b; border-radius: 6px; padding: 5px 11px;
   }
 
+  /* Main Live Strip Boxes */
   .qp-strip {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
     gap: 8px; border-radius: 8px; padding: 10px 14px; margin-bottom: 8px;
@@ -54,23 +55,29 @@ st.markdown("""
   }
   .qp-buy { border-color: #38bdf8; border-left: 5px solid #38bdf8; }
   .qp-sell { border-color: #f59e0b; border-left: 5px solid #f59e0b; background: linear-gradient(90deg, #0f172a, #1c1322); }
+  .qp-wait { border-color: #334155; border-left: 5px solid #475569; }
+
+  /* FULL SOLID GREEN & FULL SOLID RED BOXES (Outer Strip + Inner Saved Cards) */
   .qp-green {
-    border-color: #10b981 !important; border-left: 5px solid #10b981 !important;
-    background: linear-gradient(90deg, rgba(6,78,59,0.95), rgba(4,120,87,0.78)) !important;
+    border: 2px solid #10b981 !important;
+    border-left: 6px solid #34d399 !important;
+    background: linear-gradient(90deg, rgba(6, 78, 59, 0.96), rgba(4, 120, 87, 0.88)) !important;
+    box-shadow: 0 0 14px rgba(16, 185, 129, 0.25) !important;
   }
   .qp-red {
-    border-color: #ef4444 !important; border-left: 5px solid #ef4444 !important;
-    background: linear-gradient(90deg, rgba(127,29,29,0.95), rgba(185,28,28,0.72)) !important;
+    border: 2px solid #ef4444 !important;
+    border-left: 6px solid #f87171 !important;
+    background: linear-gradient(90deg, rgba(127, 29, 29, 0.96), rgba(185, 28, 28, 0.86)) !important;
+    box-shadow: 0 0 14px rgba(239, 68, 68, 0.25) !important;
   }
-  .qp-wait { border-color: #334155; border-left: 5px solid #475569; }
 
   .qp-pill {
     display: inline-block; padding: 1px 6px; border-radius: 4px;
     font-size: 10px; font-weight: 800; margin-right: 2px;
   }
-  .qp-bull { background: rgba(16,185,129,0.22); color: #34d399; border: 1px solid rgba(16,185,129,0.45); }
-  .qp-bear { background: rgba(244,63,94,0.22); color: #fb7185; border: 1px solid rgba(244,63,94,0.45); }
-  .qp-neut { background: rgba(51,65,85,0.45); color: #94a3b8; border: 1px solid #334155; }
+  .qp-bull { background: rgba(16,185,129,0.25); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.55); }
+  .qp-bear { background: rgba(244,63,94,0.25); color: #fda4af; border: 1px solid rgba(244,63,94,0.55); }
+  .qp-neut { background: rgba(15,23,42,0.65); color: #cbd5e1; border: 1px solid #475569; }
 
   div.stButton > button {
     width: 100% !important;
@@ -93,12 +100,13 @@ st.markdown("""
     box-shadow: 0 0 10px rgba(56, 189, 248, 0.25) !important;
   }
 
+  /* Saved Ledger Cards */
   .qp-log-card {
     background: #0b1120;
-    border: 1px solid #1e293b;
+    border: 1.5px solid #1e293b;
     border-radius: 8px;
-    padding: 9px 14px;
-    margin-bottom: 7px;
+    padding: 10px 14px;
+    margin-bottom: 8px;
   }
   .qp-log-grid {
     display: grid;
@@ -106,7 +114,7 @@ st.markdown("""
     gap: 8px;
     margin-top: 6px;
     padding-top: 6px;
-    border-top: 1px solid #1e293b;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
     font-size: 12px;
   }
 
@@ -749,7 +757,7 @@ def scan_index_setups_cached():
 
 
 # ==========================================
-# TRADE LIFECYCLE & HIT TRACKER
+# TRADE LIFECYCLE & HIT TRACKER (ALL TIMEFRAMES)
 # ==========================================
 def evaluate_trades(vault, spots, setups, sync_ts):
     dirty = False
@@ -797,6 +805,7 @@ def evaluate_trades(vault, spots, setups, sync_ts):
                         cur["hit_price"] = round(spot, 2)
                         dirty = True
 
+            # Open next trade only after previous finishes (T2 HIT or SL HIT)
             can_open = (cur is None) or (cur["status"] in ("T2 HIT", "SL HIT"))
             side = setup.get("side")
             if can_open and side in ("BUY", "SELL"):
@@ -838,7 +847,7 @@ def evaluate_trades(vault, spots, setups, sync_ts):
 
 
 # ==========================================
-# MAIN APP RENDERER (ZERO-INDENT HTML = NO RAW TAGS EVER)
+# MAIN APP RENDERER (FULL GREEN / FULL RED BOXES)
 # ==========================================
 if "log_filter" not in st.session_state:
     st.session_state.log_filter = "TARGETS"
@@ -854,7 +863,7 @@ def render_live_dashboard():
 
     render_browser_vault_bridge(vault, today_str)
 
-    # Top Bar (Clean Single-Line HTML)
+    # Top Bar
     idx_parts = []
     for a in FNO_ASSETS:
         aid = a["id"]
@@ -886,7 +895,7 @@ def render_live_dashboard():
     )
     st.markdown(topbar_html, unsafe_allow_html=True)
 
-    # 3 Index Trade Strips (Clean Single-Line HTML)
+    # 3 Outer Index Trade Strips (Turns Full GREEN on T1/T2 Hit, Full RED on SL Hit across 1m/5m/15m/30m/1D)
     for a in FNO_ASSETS:
         aid = a["id"]
         sp, pr, _, _ = spots.get(aid, (0.0, 0.0, "", sync_ts))
@@ -911,21 +920,24 @@ def render_live_dashboard():
         cur = vault["active_trades"].get(aid)
         if cur:
             status = cur["status"]
-            cls = "qp-green" if ("HIT" in status and "SL" not in status) else ("qp-red" if status == "SL HIT" else ("qp-buy" if cur["side"] == "BUY" else "qp-sell"))
-            badge_bg = "#10b981" if "T" in status else ("#ef4444" if status == "SL HIT" else "#f59e0b")
+            is_target = status in ("T1 HIT", "T2 HIT")
+            is_sl = status == "SL HIT"
+            cls = "qp-green" if is_target else ("qp-red" if is_sl else ("qp-buy" if cur["side"] == "BUY" else "qp-sell"))
+            badge_bg = "#34d399" if is_target else ("#f87171" if is_sl else "#f59e0b")
             hit_info = f" • HIT @ ₹{cur['hit_price']:,.2f} ({cur['hit_time']})" if cur.get("hit_time") else ""
+            sub_col = "#ecfdf5" if is_target else ("#fef2f2" if is_sl else "#94a3b8")
             body_html = (
-                f'<div style="font-weight:900;font-size:14px;color:#f8fafc;margin:4px 0;">'
-                f'BUY {cur["opt"]} <span style="color:#94a3b8;font-size:12px;">({cur["tfs"]})</span>'
+                f'<div style="font-weight:900;font-size:14px;color:#ffffff;margin:4px 0;">'
+                f'BUY {cur["opt"]} <span style="color:{sub_col};font-size:12px;">({cur["tfs"]})</span>'
                 f'</div>'
-                f'<div class="qp-mono" style="font-size:12px;font-weight:800;color:#e2e8f0;">'
+                f'<div class="qp-mono" style="font-size:12px;font-weight:800;color:#ffffff;">'
                 f'ENTRY: ₹{cur["entry"]:,.2f} &nbsp;|&nbsp; '
-                f'<span style="color:#34d399;">T1: ₹{cur["t1"]:,.2f}</span> &nbsp;|&nbsp; '
-                f'<span style="color:#38bdf8;">T2: ₹{cur["t2"]:,.2f}</span> &nbsp;|&nbsp; '
-                f'<span style="color:#fb7185;">SL: ₹{cur["sl"]:,.2f}</span>'
+                f'<span style="color:#6ee7b7;">T1: ₹{cur["t1"]:,.2f}</span> &nbsp;|&nbsp; '
+                f'<span style="color:#7dd3fc;">T2: ₹{cur["t2"]:,.2f}</span> &nbsp;|&nbsp; '
+                f'<span style="color:#fda4af;">SL: ₹{cur["sl"]:,.2f}</span>'
                 f'</div>'
                 f'<div style="margin-top:6px;">'
-                f'<span class="qp-mono" style="background:{badge_bg};color:#060913;font-weight:900;font-size:11px;padding:2px 8px;border-radius:4px;">'
+                f'<span class="qp-mono" style="background:{badge_bg};color:#060913;font-weight:900;font-size:11px;padding:2px 9px;border-radius:4px;">'
                 f'{status} • {cur["entry_time"]}{hit_info}'
                 f'</span>'
                 f'</div>'
@@ -942,13 +954,13 @@ def render_live_dashboard():
             f'<div style="width:100%;">'
             f'<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">'
             f'<div>'
-            f'<span style="font-weight:900;font-size:15px;color:#f8fafc;">{a["name"]}</span>'
-            f'<span class="qp-mono" style="font-weight:900;font-size:15px;color:#f8fafc;margin-left:10px;">₹{sp:,.2f}</span>'
+            f'<span style="font-weight:900;font-size:15px;color:#ffffff;">{a["name"]}</span>'
+            f'<span class="qp-mono" style="font-weight:900;font-size:15px;color:#ffffff;margin-left:10px;">₹{sp:,.2f}</span>'
             f'<span class="qp-mono" style="font-size:12px;font-weight:700;color:{col};margin-left:6px;">({sign}{diff:,.2f} / {sign}{pct:.2f}%)</span>'
             f'</div>'
             f'<div style="display:flex;align-items:center;gap:6px;">'
             f'<div>{pills}</div>'
-            f'<span class="qp-mono" style="font-size:11px;background:#0f172a;border:1px solid #334155;padding:2px 7px;border-radius:4px;color:#cbd5e1;">'
+            f'<span class="qp-mono" style="font-size:11px;background:rgba(15,23,42,0.75);border:1px solid rgba(255,255,255,0.2);padding:2px 7px;border-radius:4px;color:#f8fafc;">'
             f'Stocks({st_data.get("tot_s", 0)}): {st_data.get("bull_c", 0)}▲ / {st_data.get("bear_c", 0)}▼'
             f'</span>'
             f'</div>'
@@ -998,24 +1010,29 @@ def render_live_dashboard():
 
     st.markdown(f'<div style="font-weight:900;font-size:13px;color:#e2e8f0;margin:8px 0;">{title}</div>', unsafe_allow_html=True)
 
+    # Saved Cards (Full GREEN Box for Targets Hit, Full RED Box for SL Hit)
     if not shown:
         st.markdown('<div class="qp-log-card" style="color:#64748b;font-size:12px;">Is category mein abhi tak koi trade record nahi hai.</div>', unsafe_allow_html=True)
     else:
         for item in shown:
             st_lbl = item["status"]
-            st_col = "#10b981" if "T" in st_lbl else ("#ef4444" if st_lbl == "SL HIT" else "#38bdf8")
+            is_t = st_lbl in ("T1 HIT", "T2 HIT")
+            is_s = st_lbl == "SL HIT"
+            card_cls = "qp-green" if is_t else ("qp-red" if is_s else "qp-buy")
+            badge_bg = "#34d399" if is_t else ("#f87171" if is_s else "#38bdf8")
             hit_txt = f"Hit @ ₹{item['hit_price']:,.2f} ({item['hit_time']})" if item.get("hit_time") else "Running Live"
+
             card_html = (
-                f'<div class="qp-log-card" style="border-left:4px solid {st_col};">'
+                f'<div class="qp-log-card {card_cls}">'
                 f'<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">'
-                f'<span style="font-weight:900;font-size:13px;color:#f8fafc;">BUY {item["opt"]} ({item["tfs"]})</span>'
-                f'<span class="qp-mono" style="font-weight:900;font-size:12px;color:{st_col};">{st_lbl} • {hit_txt}</span>'
+                f'<span style="font-weight:900;font-size:13px;color:#ffffff;">BUY {item["opt"]} ({item["tfs"]})</span>'
+                f'<span class="qp-mono" style="background:{badge_bg};color:#060913;font-weight:900;font-size:11px;padding:2px 8px;border-radius:4px;">{st_lbl} • {hit_txt}</span>'
                 f'</div>'
-                f'<div class="qp-log-grid qp-mono">'
+                f'<div class="qp-log-grid qp-mono" style="color:#ffffff;">'
                 f'<div>Entry: <b>₹{item["entry"]:,.2f}</b> ({item["entry_time"]})</div>'
-                f'<div style="color:#34d399;">T1: <b>₹{item["t1"]:,.2f}</b></div>'
-                f'<div style="color:#38bdf8;">T2: <b>₹{item["t2"]:,.2f}</b></div>'
-                f'<div style="color:#fb7185;">SL: <b>₹{item["sl"]:,.2f}</b></div>'
+                f'<div style="color:#6ee7b7;">T1: <b>₹{item["t1"]:,.2f}</b></div>'
+                f'<div style="color:#7dd3fc;">T2: <b>₹{item["t2"]:,.2f}</b></div>'
+                f'<div style="color:#fda4af;">SL: <b>₹{item["sl"]:,.2f}</b></div>'
                 f'</div>'
                 f'</div>'
             )
