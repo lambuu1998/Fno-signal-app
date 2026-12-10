@@ -17,7 +17,7 @@ st.set_page_config(
 )
 
 # ==========================================
-# ULTRA-CLEAN ZERO-BLINK LIVE UI & CLICKABLE STATS CSS
+# ULTRA-CLEAN ZERO-BLINK LIVE UI CSS
 # ==========================================
 st.markdown("""
 <style>
@@ -25,7 +25,6 @@ st.markdown("""
   .block-container { padding: 0.55rem 0.9rem 1.5rem 0.9rem !important; max-width: 1580px !important; }
   header[data-testid="stHeader"], footer, #MainMenu { display: none !important; }
 
-  /* KILL ALL STREAMLIT FADE / DIMMING / BLINKING */
   [data-testid="stAppViewBlockContainer"],
   [data-testid="stVerticalBlock"],
   [data-testid="stFragment"],
@@ -189,13 +188,11 @@ def is_indian_market_open():
 
 # ==========================================
 # CRASH-PROOF & RESTART-PROOF 24-HOUR STORAGE
-# (Survives Streamlit Cloud 30-min container restarts!)
 # ==========================================
 def _gh_sync_ledger(today_str, payload=None):
-    """Optional cloud backup to your own GitHub repo if GH_TOKEN & GH_REPO are in st.secrets."""
     try:
         token = st.secrets.get("GH_TOKEN", "")
-        repo = st.secrets.get("GH_REPO", "")  # e.g. "username/repo"
+        repo = st.secrets.get("GH_REPO", "")
         if not token or not repo:
             return None
         path = f"ledger_{today_str}.json"
@@ -251,13 +248,11 @@ def get_global_vault():
 
 
 def _vault_filepath(date_str):
-    # Save inside current working directory so soft reloads don't wipe /tmp
     os.makedirs(".qp_vault", exist_ok=True)
     return f".qp_vault/trades_{date_str}.json"
 
 
 def merge_vault_records(vault, external_data):
-    """Safely merges saved records without losing any hit targets or hit SLs."""
     if not external_data or not isinstance(external_data, dict):
         return False
     changed = False
@@ -289,7 +284,6 @@ def merge_vault_records(vault, external_data):
         elif uid in existing_map:
             vault["active_trades"][aid] = existing_map[uid]
 
-    # Sort ledger newest first
     vault["daily_ledger"].sort(key=lambda x: x.get("uid", ""), reverse=True)
     return changed
 
@@ -314,12 +308,10 @@ def load_daily_vault():
                 except Exception:
                     pass
 
-            # Also check GitHub backup on fresh container start
             gh_data = _gh_sync_ledger(today_str, payload=None)
             if gh_data:
                 merge_vault_records(vault, gh_data)
 
-        # Hydrate from browser URL/localStorage bridge if server just restarted
         qp_b64 = st.query_params.get("v_sync", "")
         if qp_b64:
             try:
@@ -356,12 +348,10 @@ def save_daily_vault(vault):
         except Exception:
             pass
 
-    # Async cloud backup so UI never slows down
     threading.Thread(target=_gh_sync_ledger, args=(today_str, payload), daemon=True).start()
 
 
 def render_browser_vault_bridge(vault, today_str):
-    """Stores full 24h ledger in user's browser localStorage and auto-restores if Streamlit server restarts."""
     with vault["lock"]:
         payload = {
             "date": today_str,
@@ -380,7 +370,6 @@ def render_browser_vault_bridge(vault, today_str):
         const savedB64 = localStorage.getItem(KEY);
 
         if (serverCount > 0) {{
-          // Server has data -> keep browser localStorage updated (merge safe)
           if (!savedB64) {{
             localStorage.setItem(KEY, serverB64);
           }} else {{
@@ -390,7 +379,6 @@ def render_browser_vault_bridge(vault, today_str):
               if ((sObj.daily_ledger || []).length >= (lObj.daily_ledger || []).length) {{
                 localStorage.setItem(KEY, serverB64);
               }} else if (!window.parent.location.search.includes("v_sync=")) {{
-                // Browser has MORE trades than restarted server -> push back to server!
                 const url = new URL(window.parent.location.href);
                 url.searchParams.set("v_sync", savedB64);
                 window.parent.history.replaceState(null, "", url.toString());
@@ -401,7 +389,6 @@ def render_browser_vault_bridge(vault, today_str):
             }}
           }}
         }} else if (savedB64 && !window.parent.location.search.includes("v_sync=")) {{
-          // Server restarted & wiped memory, but browser still has today's trades -> restore instantly!
           const url = new URL(window.parent.location.href);
           url.searchParams.set("v_sync", savedB64);
           window.parent.history.replaceState(null, "", url.toString());
@@ -762,7 +749,7 @@ def scan_index_setups_cached():
 
 
 # ==========================================
-# TRADE LIFECYCLE & HIT TRACKER (NEVER DISAPPEARS)
+# TRADE LIFECYCLE & HIT TRACKER
 # ==========================================
 def evaluate_trades(vault, spots, setups, sync_ts):
     dirty = False
@@ -775,55 +762,41 @@ def evaluate_trades(vault, spots, setups, sync_ts):
             setup = setups.get(aid, {})
             cur = vault["active_trades"].get(aid)
 
-            # 1. Check live trade for T1 / T2 / SL hit
             if cur and cur["status"] in ("LIVE", "T1 HIT"):
                 side = cur["side"]
                 if side == "BUY":
                     if cur["status"] == "LIVE" and spot >= cur["t1"]:
                         cur["status"] = "T1 HIT"
-                        cur["t1_hit_time"] = sync_ts
-                        cur["t1_hit_price"] = round(spot, 2)
                         cur["hit_time"] = sync_ts
                         cur["hit_price"] = round(spot, 2)
                         dirty = True
                     if spot >= cur["t2"]:
                         cur["status"] = "T2 HIT"
-                        cur["t2_hit_time"] = sync_ts
-                        cur["t2_hit_price"] = round(spot, 2)
                         cur["hit_time"] = sync_ts
                         cur["hit_price"] = round(spot, 2)
                         dirty = True
                     elif spot <= cur["sl"]:
                         cur["status"] = "SL HIT"
-                        cur["sl_hit_time"] = sync_ts
-                        cur["sl_hit_price"] = round(spot, 2)
                         cur["hit_time"] = sync_ts
                         cur["hit_price"] = round(spot, 2)
                         dirty = True
                 else:
                     if cur["status"] == "LIVE" and spot <= cur["t1"]:
                         cur["status"] = "T1 HIT"
-                        cur["t1_hit_time"] = sync_ts
-                        cur["t1_hit_price"] = round(spot, 2)
                         cur["hit_time"] = sync_ts
                         cur["hit_price"] = round(spot, 2)
                         dirty = True
                     if spot <= cur["t2"]:
                         cur["status"] = "T2 HIT"
-                        cur["t2_hit_time"] = sync_ts
-                        cur["t2_hit_price"] = round(spot, 2)
                         cur["hit_time"] = sync_ts
                         cur["hit_price"] = round(spot, 2)
                         dirty = True
                     elif spot >= cur["sl"]:
                         cur["status"] = "SL HIT"
-                        cur["sl_hit_time"] = sync_ts
-                        cur["sl_hit_price"] = round(spot, 2)
                         cur["hit_time"] = sync_ts
                         cur["hit_price"] = round(spot, 2)
                         dirty = True
 
-            # 2. Generate new setup only when none active or previous finished (T2 HIT / SL HIT)
             can_open = (cur is None) or (cur["status"] in ("T2 HIT", "SL HIT"))
             side = setup.get("side")
             if can_open and side in ("BUY", "SELL"):
@@ -865,7 +838,7 @@ def evaluate_trades(vault, spots, setups, sync_ts):
 
 
 # ==========================================
-# MAIN APP RENDERER
+# MAIN APP RENDERER (ZERO-INDENT HTML = NO RAW TAGS EVER)
 # ==========================================
 if "log_filter" not in st.session_state:
     st.session_state.log_filter = "TARGETS"
@@ -879,11 +852,10 @@ def render_live_dashboard():
     setups = scan_index_setups_cached()
     evaluate_trades(vault, spots, setups, sync_ts)
 
-    # Sync with browser localStorage so 30-min Streamlit restarts NEVER erase today's hits
     render_browser_vault_bridge(vault, today_str)
 
-    # Top Bar
-    idx_html = ""
+    # Top Bar (Clean Single-Line HTML)
+    idx_parts = []
     for a in FNO_ASSETS:
         aid = a["id"]
         sp, pr, _, _ = spots.get(aid, (0.0, 0.0, "", sync_ts))
@@ -891,26 +863,30 @@ def render_live_dashboard():
         pct = (diff / pr * 100) if pr > 0 else 0.0
         col = "#10b981" if diff >= 0 else "#f43f5e"
         sign = "+" if diff >= 0 else ""
-        idx_html += f"""
-        <div class="qp-idx-box">
-          <span style="font-weight:800;font-size:12px;color:#94a3b8;">{a['name']}</span>
-          <span class="qp-mono" style="font-weight:900;font-size:14px;color:#f8fafc;">₹{sp:,.2f}</span>
-          <span class="qp-mono" style="font-size:11px;font-weight:700;color:{col};">({sign}{diff:,.2f} / {sign}{pct:.2f}%)</span>
-        </div>"""
+        idx_parts.append(
+            f'<div class="qp-idx-box">'
+            f'<span style="font-weight:800;font-size:12px;color:#94a3b8;">{a["name"]}</span>'
+            f'<span class="qp-mono" style="font-weight:900;font-size:14px;color:#f8fafc;">₹{sp:,.2f}</span>'
+            f'<span class="qp-mono" style="font-size:11px;font-weight:700;color:{col};">({sign}{diff:,.2f} / {sign}{pct:.2f}%)</span>'
+            f'</div>'
+        )
+    idx_html = "".join(idx_parts)
+    mkt_col = "#10b981" if mkt_open else "#f59e0b"
 
-    st.markdown(f"""
-    <div class="qp-topbar">
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span class="live-dot"></span>
-        <span style="font-weight:900;font-size:15px;letter-spacing:0.4px;color:#f8fafc;">QUANTPULSE PRO</span>
-        <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:5px;background:#0f172a;border:1px solid #1e293b;color:{'#10b981' if mkt_open else '#f59e0b'};">{mkt_msg}</span>
-      </div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;">{idx_html}</div>
-      <div class="qp-mono" style="font-size:11px;color:#94a3b8;font-weight:700;">SYNC • {sync_ts} IST</div>
-    </div>
-    """, unsafe_allow_html=True)
+    topbar_html = (
+        f'<div class="qp-topbar">'
+        f'<div style="display:flex;align-items:center;gap:8px;">'
+        f'<span class="live-dot"></span>'
+        f'<span style="font-weight:900;font-size:15px;letter-spacing:0.4px;color:#f8fafc;">QUANTPULSE PRO</span>'
+        f'<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:5px;background:#0f172a;border:1px solid #1e293b;color:{mkt_col};">{mkt_msg}</span>'
+        f'</div>'
+        f'<div style="display:flex;flex-wrap:wrap;gap:8px;">{idx_html}</div>'
+        f'<div class="qp-mono" style="font-size:11px;color:#94a3b8;font-weight:700;">SYNC • {sync_ts} IST</div>'
+        f'</div>'
+    )
+    st.markdown(topbar_html, unsafe_allow_html=True)
 
-    # 3 Index Trade Strips
+    # 3 Index Trade Strips (Clean Single-Line HTML)
     for a in FNO_ASSETS:
         aid = a["id"]
         sp, pr, _, _ = spots.get(aid, (0.0, 0.0, "", sync_ts))
@@ -921,65 +897,69 @@ def render_live_dashboard():
         st_data = setups.get(aid, {})
         tf_res = st_data.get("tf_res", {})
 
-        pills = ""
+        pill_list = []
         for lbl, _, _ in TIMEFRAMES:
             b = (tf_res.get(lbl) or {}).get("bias", "NEUT")
             if b == "BULL":
-                pills += f'<span class="qp-pill qp-bull">{lbl}▲</span>'
+                pill_list.append(f'<span class="qp-pill qp-bull">{lbl}▲</span>')
             elif b == "BEAR":
-                pills += f'<span class="qp-pill qp-bear">{lbl}▼</span>'
+                pill_list.append(f'<span class="qp-pill qp-bear">{lbl}▼</span>')
             else:
-                pills += f'<span class="qp-pill qp-neut">{lbl}•</span>'
+                pill_list.append(f'<span class="qp-pill qp-neut">{lbl}•</span>')
+        pills = "".join(pill_list)
 
         cur = vault["active_trades"].get(aid)
         if cur:
             status = cur["status"]
-            cls = "qp-green" if "HIT" in status and "SL" not in status else ("qp-red" if status == "SL HIT" else ("qp-buy" if cur["side"] == "BUY" else "qp-sell"))
+            cls = "qp-green" if ("HIT" in status and "SL" not in status) else ("qp-red" if status == "SL HIT" else ("qp-buy" if cur["side"] == "BUY" else "qp-sell"))
             badge_bg = "#10b981" if "T" in status else ("#ef4444" if status == "SL HIT" else "#f59e0b")
             hit_info = f" • HIT @ ₹{cur['hit_price']:,.2f} ({cur['hit_time']})" if cur.get("hit_time") else ""
-            body_html = f"""
-            <div style="font-weight:900;font-size:14px;color:#f8fafc;margin:4px 0;">
-              BUY {cur['opt']} <span style="color:#94a3b8;font-size:12px;">({cur['tfs']})</span>
-            </div>
-            <div class="qp-mono" style="font-size:12px;font-weight:800;color:#e2e8f0;">
-              ENTRY: ₹{cur['entry']:,.2f} &nbsp;|&nbsp;
-              <span style="color:#34d399;">T1: ₹{cur['t1']:,.2f}</span> &nbsp;|&nbsp;
-              <span style="color:#38bdf8;">T2: ₹{cur['t2']:,.2f}</span> &nbsp;|&nbsp;
-              <span style="color:#fb7185;">SL: ₹{cur['sl']:,.2f}</span>
-            </div>
-            <div style="margin-top:6px;">
-              <span class="qp-mono" style="background:{badge_bg};color:#060913;font-weight:900;font-size:11px;padding:2px 8px;border-radius:4px;">
-                {status} • {cur['entry_time']}{hit_info}
-              </span>
-            </div>"""
+            body_html = (
+                f'<div style="font-weight:900;font-size:14px;color:#f8fafc;margin:4px 0;">'
+                f'BUY {cur["opt"]} <span style="color:#94a3b8;font-size:12px;">({cur["tfs"]})</span>'
+                f'</div>'
+                f'<div class="qp-mono" style="font-size:12px;font-weight:800;color:#e2e8f0;">'
+                f'ENTRY: ₹{cur["entry"]:,.2f} &nbsp;|&nbsp; '
+                f'<span style="color:#34d399;">T1: ₹{cur["t1"]:,.2f}</span> &nbsp;|&nbsp; '
+                f'<span style="color:#38bdf8;">T2: ₹{cur["t2"]:,.2f}</span> &nbsp;|&nbsp; '
+                f'<span style="color:#fb7185;">SL: ₹{cur["sl"]:,.2f}</span>'
+                f'</div>'
+                f'<div style="margin-top:6px;">'
+                f'<span class="qp-mono" style="background:{badge_bg};color:#060913;font-weight:900;font-size:11px;padding:2px 8px;border-radius:4px;">'
+                f'{status} • {cur["entry_time"]}{hit_info}'
+                f'</span>'
+                f'</div>'
+            )
         else:
             cls = "qp-wait"
-            body_html = f"""
-            <div style="font-size:12px;color:#94a3b8;margin:6px 0;">Scanning all constituent stocks &amp; index S&amp;R alignment...</div>
-            <div><span class="qp-mono" style="background:#334155;color:#e2e8f0;font-weight:800;font-size:11px;padding:2px 8px;border-radius:4px;">WAIT • {sync_ts}</span></div>"""
+            body_html = (
+                f'<div style="font-size:12px;color:#94a3b8;margin:6px 0;">Scanning all constituent stocks &amp; index S&amp;R alignment...</div>'
+                f'<div><span class="qp-mono" style="background:#334155;color:#e2e8f0;font-weight:800;font-size:11px;padding:2px 8px;border-radius:4px;">WAIT • {sync_ts}</span></div>'
+            )
 
-        st.markdown(f"""
-        <div class="qp-strip {cls}">
-          <div style="width:100%;">
-            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
-              <div>
-                <span style="font-weight:900;font-size:15px;color:#f8fafc;">{a['name']}</span>
-                <span class="qp-mono" style="font-weight:900;font-size:15px;color:#f8fafc;margin-left:10px;">₹{sp:,.2f}</span>
-                <span class="qp-mono" style="font-size:12px;font-weight:700;color:{col};margin-left:6px;">({sign}{diff:,.2f} / {sign}{pct:.2f}%)</span>
-              </div>
-              <div style="display:flex;align-items:center;gap:6px;">
-                <div>{pills}</div>
-                <span class="qp-mono" style="font-size:11px;background:#0f172a;border:1px solid #334155;padding:2px 7px;border-radius:4px;color:#cbd5e1;">
-                  Stocks({st_data.get('tot_s',0)}): {st_data.get('bull_c',0)}▲ / {st_data.get('bear_c',0)}▼
-                </span>
-              </div>
-            </div>
-            {body_html}
-          </div>
-        </div>
-        """, unsafe_allow_html=True)
+        strip_html = (
+            f'<div class="qp-strip {cls}">'
+            f'<div style="width:100%;">'
+            f'<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">'
+            f'<div>'
+            f'<span style="font-weight:900;font-size:15px;color:#f8fafc;">{a["name"]}</span>'
+            f'<span class="qp-mono" style="font-weight:900;font-size:15px;color:#f8fafc;margin-left:10px;">₹{sp:,.2f}</span>'
+            f'<span class="qp-mono" style="font-size:12px;font-weight:700;color:{col};margin-left:6px;">({sign}{diff:,.2f} / {sign}{pct:.2f}%)</span>'
+            f'</div>'
+            f'<div style="display:flex;align-items:center;gap:6px;">'
+            f'<div>{pills}</div>'
+            f'<span class="qp-mono" style="font-size:11px;background:#0f172a;border:1px solid #334155;padding:2px 7px;border-radius:4px;color:#cbd5e1;">'
+            f'Stocks({st_data.get("tot_s", 0)}): {st_data.get("bull_c", 0)}▲ / {st_data.get("bear_c", 0)}▼'
+            f'</span>'
+            f'</div>'
+            f'</div>'
+            f'{body_html}'
+            f'</div>'
+            f'</div>'
+        )
+        st.markdown(strip_html, unsafe_allow_html=True)
 
-    # Full-Day Ledger Stats (Never Resets Mid-Day)
+    # Full-Day Ledger Stats
     with vault["lock"]:
         ledger = list(vault["daily_ledger"])
 
@@ -1016,29 +996,30 @@ def render_live_dashboard():
         shown = ledger
         title = f"📋 ALL TODAY'S SETUPS ({today_str}) — {len(shown)} TRADES"
 
-    st.markdown(f"<div style='font-weight:900;font-size:13px;color:#e2e8f0;margin:8px 0;'>{title}</div>", unsafe_allow_html=True)
+    st.markdown(f'<div style="font-weight:900;font-size:13px;color:#e2e8f0;margin:8px 0;">{title}</div>', unsafe_allow_html=True)
 
     if not shown:
-        st.markdown("<div class='qp-log-card' style='color:#64748b;font-size:12px;'>Is category mein abhi tak koi trade record nahi hai.</div>", unsafe_allow_html=True)
+        st.markdown('<div class="qp-log-card" style="color:#64748b;font-size:12px;">Is category mein abhi tak koi trade record nahi hai.</div>', unsafe_allow_html=True)
     else:
         for item in shown:
             st_lbl = item["status"]
             st_col = "#10b981" if "T" in st_lbl else ("#ef4444" if st_lbl == "SL HIT" else "#38bdf8")
             hit_txt = f"Hit @ ₹{item['hit_price']:,.2f} ({item['hit_time']})" if item.get("hit_time") else "Running Live"
-            st.markdown(f"""
-            <div class="qp-log-card" style="border-left:4px solid {st_col};">
-              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
-                <span style="font-weight:900;font-size:13px;color:#f8fafc;">BUY {item['opt']} ({item['tfs']})</span>
-                <span class="qp-mono" style="font-weight:900;font-size:12px;color:{st_col};">{st_lbl} • {hit_txt}</span>
-              </div>
-              <div class="qp-log-grid qp-mono">
-                <div>Entry: <b>₹{item['entry']:,.2f}</b> ({item['entry_time']})</div>
-                <div style="color:#34d399;">T1: <b>₹{item['t1']:,.2f}</b></div>
-                <div style="color:#38bdf8;">T2: <b>₹{item['t2']:,.2f}</b></div>
-                <div style="color:#fb7185;">SL: <b>₹{item['sl']:,.2f}</b></div>
-              </div>
-            </div>
-            """, unsafe_allow_html=True)
+            card_html = (
+                f'<div class="qp-log-card" style="border-left:4px solid {st_col};">'
+                f'<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">'
+                f'<span style="font-weight:900;font-size:13px;color:#f8fafc;">BUY {item["opt"]} ({item["tfs"]})</span>'
+                f'<span class="qp-mono" style="font-weight:900;font-size:12px;color:{st_col};">{st_lbl} • {hit_txt}</span>'
+                f'</div>'
+                f'<div class="qp-log-grid qp-mono">'
+                f'<div>Entry: <b>₹{item["entry"]:,.2f}</b> ({item["entry_time"]})</div>'
+                f'<div style="color:#34d399;">T1: <b>₹{item["t1"]:,.2f}</b></div>'
+                f'<div style="color:#38bdf8;">T2: <b>₹{item["t2"]:,.2f}</b></div>'
+                f'<div style="color:#fb7185;">SL: <b>₹{item["sl"]:,.2f}</b></div>'
+                f'</div>'
+                f'</div>'
+            )
+            st.markdown(card_html, unsafe_allow_html=True)
 
 
 render_live_dashboard()
