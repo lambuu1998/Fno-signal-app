@@ -20,53 +20,45 @@ st.set_page_config(
 # ==========================================
 # COOL PREMIUM NEON + COIN/EMOJI ANIMATION CSS
 # ==========================================
-st.markdown(
-    '<style>'
-    '.stApp { background: radial-gradient(circle at 15% 10%, #0f172a 0%, #050811 65%, #02040a 100%); color: #f8fafc; }'
-    '.block-container { padding: 0.55rem 0.95rem 1.8rem 0.95rem !important; max-width: 1540px !important; }'
-    'header[data-testid="stHeader"], footer, #MainMenu { display: none !important; }'
-    '[data-testid="stAppViewBlockContainer"], [data-testid="stVerticalBlock"], [data-testid="stFragment"], .element-container, .stMarkdown { opacity: 1 !important; transition: none !important; filter: none !important; }'
-    '[data-testid="stStatusWidget"] { display: none !important; }'
-    '.qp-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }'
+st.markdown("""
+<style>
+  .stApp { background: radial-gradient(circle at 15% 10%, #0f172a 0%, #050811 65%, #02040a 100%); color: #f8fafc; }
+  .block-container { padding: 0.55rem 0.95rem 1.8rem 0.95rem !important; max-width: 1540px !important; }
+  header[data-testid="stHeader"], footer, #MainMenu { display: none !important; }
+  [data-testid="stAppViewBlockContainer"], [data-testid="stVerticalBlock"], [data-testid="stFragment"], .element-container, .stMarkdown { opacity: 1 !important; transition: none !important; filter: none !important; }
+  [data-testid="stStatusWidget"] { display: none !important; }
+  .qp-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
 
-    /* Top Glass Header */
-    '.qp-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: linear-gradient(90deg, rgba(15,23,42,0.95), rgba(30,41,59,0.75)); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 14px; padding: 11px 18px; margin-bottom: 12px; box-shadow: 0 8px 28px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.08); }'
-    '.qp-idx-box { display: flex; align-items: center; gap: 8px; background: rgba(7, 11, 22, 0.9); border: 1px solid #1e293b; border-radius: 9px; padding: 6px 12px; box-shadow: inset 0 0 10px rgba(0,0,0,0.5); }'
+  .qp-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: linear-gradient(90deg, rgba(15,23,42,0.95), rgba(30,41,59,0.75)); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 14px; padding: 11px 18px; margin-bottom: 12px; box-shadow: 0 8px 28px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.08); }
+  .qp-idx-box { display: flex; align-items: center; gap: 8px; background: rgba(7, 11, 22, 0.9); border: 1px solid #1e293b; border-radius: 9px; padding: 6px 12px; box-shadow: inset 0 0 10px rgba(0,0,0,0.5); }
 
-    /* Cards & Glossy Shine */
-    '.qp-card { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-radius: 12px; padding: 13px 17px; margin-bottom: 9px; border: 1px solid #1e293b; background: rgba(13, 21, 42, 0.92); box-shadow: 0 4px 16px rgba(0,0,0,0.35); }'
-    '.qp-buy { border: 1.5px solid #0284c7; border-left: 6px solid #38bdf8; background: linear-gradient(90deg, rgba(12, 74, 110, 0.52) 0%, #0d152a 100%); }'
-    '.qp-sell { border: 1.5px solid #d97706; border-left: 6px solid #fbbf24; background: linear-gradient(90deg, rgba(120, 53, 15, 0.52) 0%, #0d152a 100%); }'
+  .qp-card { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-radius: 12px; padding: 13px 17px; margin-bottom: 9px; border: 1px solid #1e293b; background: rgba(13, 21, 42, 0.92); box-shadow: 0 4px 16px rgba(0,0,0,0.35); }
+  .qp-buy { border: 1.5px solid #0284c7; border-left: 6px solid #38bdf8; background: linear-gradient(90deg, rgba(12, 74, 110, 0.52) 0%, #0d152a 100%); }
+  .qp-sell { border: 1.5px solid #d97706; border-left: 6px solid #fbbf24; background: linear-gradient(90deg, rgba(120, 53, 15, 0.52) 0%, #0d152a 100%); }
 
-    /* Target Hit Green Card with Glossy Shine Sweep */
-    '@keyframes greenShine { 0% { left: -100%; } 50% { left: 120%; } 100% { left: 120%; } }'
-    '.qp-green { border: 2px solid #34d399 !important; border-left: 7px solid #6ee7b7 !important; background: linear-gradient(100deg, rgba(6, 78, 59, 0.96) 0%, rgba(4, 120, 87, 0.92) 60%, rgba(16, 185, 129, 0.85) 100%) !important; box-shadow: 0 0 22px rgba(16, 185, 129, 0.35) !important; }'
-    '.qp-green::after { content: ""; position: absolute; top: 0; left: -100%; width: 55%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.18), transparent); transform: skewX(-22deg); animation: greenShine 3.2s infinite; pointer-events: none; }'
+  @keyframes greenShine { 0% { left: -100%; } 50% { left: 120%; } 100% { left: 120%; } }
+  .qp-green { border: 2px solid #34d399 !important; border-left: 7px solid #6ee7b7 !important; background: linear-gradient(100deg, rgba(6, 78, 59, 0.96) 0%, rgba(4, 120, 87, 0.92) 60%, rgba(16, 185, 129, 0.85) 100%) !important; box-shadow: 0 0 22px rgba(16, 185, 129, 0.35) !important; }
+  .qp-green::after { content: ""; position: absolute; top: 0; left: -100%; width: 55%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.18), transparent); transform: skewX(-22deg); animation: greenShine 3.2s infinite; pointer-events: none; }
 
-    /* SL Hit Red Card with Soft Pulse */
-    '@keyframes redPulse { 0% { box-shadow: 0 0 12px rgba(239, 68, 68, 0.25); } 50% { box-shadow: 0 0 22px rgba(239, 68, 68, 0.45); } 100% { box-shadow: 0 0 12px rgba(239, 68, 68, 0.25); } }'
-    '.qp-red { border: 2px solid #f87171 !important; border-left: 7px solid #fca5a5 !important; background: linear-gradient(100deg, rgba(127, 29, 29, 0.96) 0%, rgba(153, 27, 27, 0.92) 100%) !important; animation: redPulse 2.8s infinite; }'
+  @keyframes redPulse { 0% { box-shadow: 0 0 12px rgba(239, 68, 68, 0.25); } 50% { box-shadow: 0 0 22px rgba(239, 68, 68, 0.45); } 100% { box-shadow: 0 0 12px rgba(239, 68, 68, 0.25); } }
+  .qp-red { border: 2px solid #f87171 !important; border-left: 7px solid #fca5a5 !important; background: linear-gradient(100deg, rgba(127, 29, 29, 0.96) 0%, rgba(153, 27, 27, 0.92) 100%) !important; animation: redPulse 2.8s infinite; }
 
-    /* Badges */
-    '.badge-buy { display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: 11px; font-weight: 900; background: linear-gradient(90deg, #0284c7, #0ea5e9); color: #ffffff; border: 1px solid #7dd3fc; box-shadow: 0 0 8px rgba(56,189,248,0.4); }'
-    '.badge-sell { display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: 11px; font-weight: 900; background: linear-gradient(90deg, #b45309, #d97706); color: #ffffff; border: 1px solid #fde68a; box-shadow: 0 0 8px rgba(245,158,11,0.4); }'
-    '.badge-tf { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 900; background: #090e1c; color: #38bdf8; border: 1px solid #334155; }'
-    '.badge-st { display: inline-block; padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 800; background: rgba(0, 0, 0, 0.42); color: #f8fafc; border: 1px solid rgba(255,255,255,0.28); }'
+  .badge-buy { display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: 11px; font-weight: 900; background: linear-gradient(90deg, #0284c7, #0ea5e9); color: #ffffff; border: 1px solid #7dd3fc; box-shadow: 0 0 8px rgba(56,189,248,0.4); }
+  .badge-sell { display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: 11px; font-weight: 900; background: linear-gradient(90deg, #b45309, #d97706); color: #ffffff; border: 1px solid #fde68a; box-shadow: 0 0 8px rgba(245,158,11,0.4); }
+  .badge-tf { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 900; background: #090e1c; color: #38bdf8; border: 1px solid #334155; }
+  .badge-st { display: inline-block; padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 800; background: rgba(0, 0, 0, 0.42); color: #f8fafc; border: 1px solid rgba(255,255,255,0.28); }
 
-    /* 52W Grid */
-    '.hl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 6px; }'
-    '.hl-chip { display: flex; align-items: center; justify-content: space-between; background: #0d152a; border: 1px solid #1e293b; border-radius: 9px; padding: 9px 12px; font-size: 12px; font-weight: 800; }'
+  .hl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 6px; }
+  .hl-chip { display: flex; align-items: center; justify-content: space-between; background: #0d152a; border: 1px solid #1e293b; border-radius: 9px; padding: 9px 12px; font-size: 12px; font-weight: 800; }
 
-    /* Cool Glowing Buttons */
-    'div.stButton > button { width: 100% !important; background: linear-gradient(180deg, #111b33 0%, #090f1f 100%) !important; color: #e2e8f0 !important; border: 1.5px solid #1e293b !important; border-radius: 10px !important; padding: 10px 6px !important; font-weight: 800 !important; font-size: 12px !important; letter-spacing: 0.3px !important; box-shadow: 0 3px 10px rgba(0,0,0,0.4) !important; transition: all 0.15s ease !important; }'
-    'div.stButton > button:hover { border-color: #38bdf8 !important; color: #ffffff !important; box-shadow: 0 0 14px rgba(56, 189, 248, 0.35) !important; transform: translateY(-1px); }'
-    'div.stButton > button[kind="primary"] { background: linear-gradient(90deg, #0284c7 0%, #2563eb 100%) !important; color: #ffffff !important; border: 1.5px solid #7dd3fc !important; box-shadow: 0 0 18px rgba(56, 189, 248, 0.5) !important; }'
+  div.stButton > button { width: 100% !important; background: linear-gradient(180deg, #111b33 0%, #090f1f 100%) !important; color: #e2e8f0 !important; border: 1.5px solid #1e293b !important; border-radius: 10px !important; padding: 10px 6px !important; font-weight: 800 !important; font-size: 12px !important; letter-spacing: 0.3px !important; box-shadow: 0 3px 10px rgba(0,0,0,0.4) !important; transition: all 0.15s ease !important; }
+  div.stButton > button:hover { border-color: #38bdf8 !important; color: #ffffff !important; box-shadow: 0 0 14px rgba(56, 189, 248, 0.35) !important; transform: translateY(-1px); }
+  div.stButton > button[kind="primary"] { background: linear-gradient(90deg, #0284c7 0%, #2563eb 100%) !important; color: #ffffff !important; border: 1.5px solid #7dd3fc !important; box-shadow: 0 0 18px rgba(56, 189, 248, 0.5) !important; }
 
-    '@keyframes pulseDot { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }'
-    '.live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #10b981; margin-right: 6px; animation: pulseDot 1s infinite; }'
-    '</style>',
-    unsafe_allow_html=True,
-)
+  @keyframes pulseDot { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+  .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #10b981; margin-right: 6px; animation: pulseDot 1s infinite; }
+</style>
+""", unsafe_allow_html=True)
 
 # ==========================================
 # INDICES & TOP 50 NSE STOCKS
@@ -155,14 +147,14 @@ def get_global_vault():
 
 def _vault_filepath(week_key):
     os.makedirs(".qp_vault", exist_ok=True)
-    return f".qp_vault/ha_pure_v6_{week_key}.json"
+    return f".qp_vault/ha_pure_v7_{week_key}.json"
 
 
 def cleanup_previous_weeks(current_week_key):
     try:
         if not os.path.exists(".qp_vault"):
             return
-        keep_name = f"ha_pure_v6_{current_week_key}.json"
+        keep_name = f"ha_pure_v7_{current_week_key}.json"
         for fname in os.listdir(".qp_vault"):
             if fname != keep_name and not fname.endswith(".tmp"):
                 os.remove(os.path.join(".qp_vault", fname))
@@ -288,7 +280,7 @@ def render_browser_vault_and_fx(vault, week_key):
     components.html(f"""
     <script>
       (function() {{
-        const KEY = "qp_ha_pure_v6_{week_key}";
+        const KEY = "qp_ha_pure_v7_{week_key}";
         const serverB64 = "{encoded}";
         const serverCount = {server_count};
         const savedB64 = localStorage.getItem(KEY);
@@ -326,8 +318,8 @@ def render_browser_vault_and_fx(vault, week_key):
         }} catch(e) {{}}
 
         const alertId = "{alert_id}";
-        if (alertId && localStorage.getItem("qp_ha_alert_v6") !== alertId) {{
-          localStorage.setItem("qp_ha_alert_v6", alertId);
+        if (alertId && localStorage.getItem("qp_ha_alert_v7") !== alertId) {{
+          localStorage.setItem("qp_ha_alert_v7", alertId);
           try {{
             if ("Notification" in window && Notification.permission === "granted") {{
               new Notification("{alert_title}", {{ body: "{alert_body}", requireInteraction: true }});
@@ -335,11 +327,10 @@ def render_browser_vault_and_fx(vault, week_key):
           }} catch(e) {{}}
         }}
 
-        // Flying Coins (Target Hit) or Floating Sad Emoji (SL Hit)
         const fxId = "{fx_id}";
         const fxType = "{fx_type}";
-        if (fxId && localStorage.getItem("qp_ha_fx_v6") !== fxId) {{
-          localStorage.setItem("qp_ha_fx_v6", fxId);
+        if (fxId && localStorage.getItem("qp_ha_fx_v7") !== fxId) {{
+          localStorage.setItem("qp_ha_fx_v7", fxId);
           const doc = window.parent.document;
           const styleId = "qp_fx_anim_style";
           if (!doc.getElementById(styleId)) {{
@@ -479,7 +470,6 @@ def fetch_yahoo_candles(symbol, interval, range_str):
 
 # ==========================================
 # USER'S EXACT HEIKIN-ASHI ENGINE
-# (SWING-PROTECTED SL TO PREVENT WICK STOP-OUTS)
 # ==========================================
 def compute_heikin_ashi(df):
     ha_close = (df["open"] + df["high"] + df["low"] + df["close"]) / 4.0
@@ -503,15 +493,6 @@ def compute_heikin_ashi(df):
 
 
 def evaluate_exact_ha_strategy(df, tf_label, step=None):
-    """
-    USER'S EXACT HEIKIN-ASHI METHOD:
-    1. >= 2 consecutive same-color HA candles (Green or Red).
-    2. Opposite-color HA candle forms -> Lock its High & Low.
-    3. Any subsequent candle (immediately next or up to 12 candles later) that breaks
-       AND closes above High (BUY/CALL) or below Low (SELL/PUT) triggers the trade.
-    4. Swing-Protected Stop-Loss: Placed below recent 4-candle swing low (for BUY)
-       or above recent 4-candle swing high (for SELL) + timeframe buffer so minor wicks don't hit SL.
-    """
     if df is None or len(df) < 8:
         return None
 
@@ -579,7 +560,6 @@ def evaluate_exact_ha_strategy(df, tf_label, step=None):
     opp_high = matched["opp_high"]
     opp_low = matched["opp_low"]
 
-    # Recent 4-candle structural swing for wider wick-safe Stop-Loss
     recent_low = float(finished["real_low"].iloc[-4:].min())
     recent_high = float(finished["real_high"].iloc[-4:].max())
     pad = real_close * cfg["sl_pad"]
@@ -675,7 +655,6 @@ def update_trade_lifecycle(vault, asset_id, asset_name, asset_type, tf_label, si
     with vault["lock"]:
         cur = vault["active_tf_trades"].get(tkey)
 
-        # Monitor active trade; as soon as Target or SL hits, close it so it moves out of Active view into 7-Day Log
         if cur and cur["status"] == "LIVE":
             side = cur["side"]
             if side == "BUY":
@@ -847,7 +826,6 @@ def live_dashboard():
         btst_list = list(vault["btst_list"])
         high_low_list = list(vault["high_low_list"])
 
-    # TOP BAR
     idx_parts = []
     for item in FNO_ASSETS:
         ltp, prev = spots.get(item["id"], (0.0, 0.0))
@@ -878,7 +856,6 @@ def live_dashboard():
         unsafe_allow_html=True,
     )
 
-    # SEPARATE LIVE TRADES FROM COMPLETED (GREEN/RED) TRADES
     live_idx_trades = [x for x in ledger if x["asset_type"] == "INDEX" and x["status"] == "LIVE"]
     live_stk_trades = [x for x in ledger if x["asset_type"] == "STOCK" and x["status"] == "LIVE"]
     closed_trades = [x for x in ledger if x["status"] in ("T1 HIT", "T2 HIT", "SL HIT")]
@@ -910,9 +887,6 @@ def live_dashboard():
 
     tab = st.session_state.active_tab
 
-    # ==========================================
-    # TAB 1: LIVE INDEX CALL (CE) & PUT (PE) ONLY
-    # ==========================================
     if tab == "INDEX":
         st.markdown('<div style="font-size:13px;font-weight:900;color:#38bdf8;margin:8px 0;">📊 ACTIVE INDEX SIGNALS — TARGET/SL HIT AUTO-MOVES TO 7-DAY LOG</div>', unsafe_allow_html=True)
         if not live_idx_trades:
@@ -936,9 +910,6 @@ def live_dashboard():
                 )
             st.markdown("".join(cards), unsafe_allow_html=True)
 
-    # ==========================================
-    # TAB 2: LIVE TOP 50 STOCKS ONLY
-    # ==========================================
     elif tab == "STOCKS":
         st.markdown('<div style="font-size:13px;font-weight:900;color:#fbbf24;margin:8px 0;">🔥 ACTIVE TOP 50 STOCKS — TARGET/SL HIT AUTO-MOVES TO 7-DAY LOG</div>', unsafe_allow_html=True)
         if not live_stk_trades:
@@ -962,9 +933,6 @@ def live_dashboard():
                 )
             st.markdown("".join(cards), unsafe_allow_html=True)
 
-    # ==========================================
-    # TAB 3: BTST (BUY TODAY SELL TOMORROW)
-    # ==========================================
     elif tab == "BTST":
         st.markdown('<div style="font-size:13px;font-weight:900;color:#34d399;margin:8px 0;">🌙 BTST CARRY-FORWARD PICKS (STRONG DAILY HA GREEN CLOSE)</div>', unsafe_allow_html=True)
         if not btst_list:
@@ -985,9 +953,6 @@ def live_dashboard():
                 )
             st.markdown("".join(cards), unsafe_allow_html=True)
 
-    # ==========================================
-    # TAB 4: 52-WEEK HIGH / LOW
-    # ==========================================
     elif tab == "HIGHLOW":
         st.markdown('<div style="font-size:13px;font-weight:900;color:#38bdf8;margin:8px 0;">🏆 TOP 50 STOCKS AT 52-WEEK HIGH / 52-WEEK LOW</div>', unsafe_allow_html=True)
         if not high_low_list:
@@ -1009,9 +974,6 @@ def live_dashboard():
                 )
             st.markdown(f'<div class="hl-grid">{"".join(chips)}</div>', unsafe_allow_html=True)
 
-    # ==========================================
-    # TAB 5: 7-DAY DATA LOG (ONLY GREEN & RED HITS)
-    # ==========================================
     else:
         st.markdown(f'<div style="font-size:14px;font-weight:900;color:#38bdf8;margin:8px 0;">📅 7-DAY COMPLETED TRADES ({week_label}) — ONLY GREEN (TARGET) &amp; RED (SL)</div>', unsafe_allow_html=True)
         if not closed_trades:
