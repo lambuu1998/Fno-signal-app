@@ -7,11 +7,12 @@ import concurrent.futures
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone, timedelta
+import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
 st.set_page_config(
-    page_title="QuantPulse Pro — Indices · NSE Stocks · CoinDCX Crypto",
+    page_title="QuantPulse Pro — Pure Heikin-Ashi & S/R Engine",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -70,8 +71,8 @@ st.markdown("""
   }
 
   .qp-pill {
-    display: inline-block; padding: 1px 6px; border-radius: 4px;
-    font-size: 10px; font-weight: 800; margin-right: 2px;
+    display: inline-block; padding: 2px 7px; border-radius: 4px;
+    font-size: 10px; font-weight: 800; margin-right: 3px;
   }
   .qp-bull { background: rgba(16,185,129,0.25); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.55); }
   .qp-bear { background: rgba(244,63,94,0.25); color: #fda4af; border: 1px solid rgba(244,63,94,0.55); }
@@ -107,7 +108,7 @@ st.markdown("""
   }
   .qp-log-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
     gap: 8px;
     margin-top: 6px;
     padding-top: 6px;
@@ -136,17 +137,6 @@ st.markdown("""
     border-radius: 4px;
     margin-right: 6px;
   }
-  .qp-crypto-tag {
-    display: inline-block;
-    background: rgba(245, 158, 11, 0.22);
-    border: 1px solid rgba(245, 158, 11, 0.55);
-    color: #fcd34d;
-    font-weight: 800;
-    font-size: 10px;
-    padding: 1px 6px;
-    border-radius: 4px;
-    margin-right: 6px;
-  }
 
   @keyframes pulseDot {
     0% { opacity: 1; transform: scale(1); }
@@ -161,7 +151,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # ==========================================
-# INDICES + NSE STOCKS + COINDCX CRYPTO
+# INDICES + TOP 50 NSE STOCKS
 # ==========================================
 NIFTY_50_STOCKS = [
     "RELIANCE.NS", "HDFCBANK.NS", "BHARTIARTL.NS", "TCS.NS", "ICICIBANK.NS",
@@ -176,121 +166,87 @@ NIFTY_50_STOCKS = [
     "CIPLA.NS", "SHRIRAMFIN.NS", "APOLLOHOSP.NS", "DRREDDY.NS", "HEROMOTOCO.NS"
 ]
 
-BANKNIFTY_12_STOCKS = [
-    "HDFCBANK.NS", "ICICIBANK.NS", "SBIN.NS", "KOTAKBANK.NS", "AXISBANK.NS",
-    "INDUSINDBK.NS", "BANKBARODA.NS", "PNB.NS", "FEDERALBNK.NS", "AUBANK.NS",
-    "CANBK.NS", "IDFCFIRSTB.NS"
-]
-
-SENSEX_30_STOCKS = [
-    "RELIANCE.NS", "HDFCBANK.NS", "BHARTIARTL.NS", "TCS.NS", "ICICIBANK.NS",
-    "SBIN.NS", "INFY.NS", "BAJFINANCE.NS", "HINDUNILVR.NS", "ITC.NS",
-    "LT.NS", "HCLTECH.NS", "SUNPHARMA.NS", "M&M.NS", "MARUTI.NS",
-    "KOTAKBANK.NS", "AXISBANK.NS", "ULTRACEMCO.NS", "NTPC.NS", "TITAN.NS",
-    "BAJAJFINSV.NS", "ADANIPORTS.NS", "POWERGRID.NS", "TATAMOTORS.NS", "NESTLEIND.NS",
-    "ASIANPAINT.NS", "TATASTEEL.NS", "TECHM.NS", "INDUSINDBK.NS", "JSWSTEEL.NS"
-]
-
-TOP_SCAN_STOCKS = [
-    "RELIANCE.NS", "HDFCBANK.NS", "ICICIBANK.NS", "SBIN.NS", "TCS.NS",
-    "INFY.NS", "BHARTIARTL.NS", "BAJFINANCE.NS", "LT.NS", "AXISBANK.NS",
-    "KOTAKBANK.NS", "TATAMOTORS.NS", "M&M.NS", "MARUTI.NS", "SUNPHARMA.NS",
-    "TITAN.NS", "ADANIENT.NS", "ADANIPORTS.NS", "TATASTEEL.NS", "JSWSTEEL.NS",
-    "HINDALCO.NS", "BEL.NS", "NTPC.NS", "POWERGRID.NS", "TRENT.NS",
-    "BAJAJ-AUTO.NS", "TECHM.NS", "HCLTECH.NS", "WIPRO.NS", "INDUSINDBK.NS"
-]
-
-ALL_BACKEND_STOCKS = sorted(list(set(NIFTY_50_STOCKS + BANKNIFTY_12_STOCKS + SENSEX_30_STOCKS + TOP_SCAN_STOCKS)))
-
 FNO_ASSETS = [
-    {"id": "NIFTY", "name": "NIFTY 50", "yf": "^NSEI", "groww": "nifty", "step": 50, "stocks": NIFTY_50_STOCKS},
-    {"id": "BANKNIFTY", "name": "BANK NIFTY", "yf": "^NSEBANK", "groww": "nifty-bank", "step": 100, "stocks": BANKNIFTY_12_STOCKS},
-    {"id": "SENSEX", "name": "SENSEX", "yf": "^BSESN", "groww": "sp-bse-sensex", "step": 100, "stocks": SENSEX_30_STOCKS},
+    {"id": "NIFTY", "name": "NIFTY 50", "yf": "^NSEI", "groww": "nifty", "step": 50},
+    {"id": "BANKNIFTY", "name": "BANK NIFTY", "yf": "^NSEBANK", "groww": "nifty-bank", "step": 100},
+    {"id": "SENSEX", "name": "SENSEX", "yf": "^BSESN", "groww": "sp-bse-sensex", "step": 100},
 ]
 
-CRYPTO_ASSETS = [
-    {"id": "BTC",  "name": "BITCOIN (BTC)",   "cdx": "BTCINR",  "yf": "BTC-INR"},
-    {"id": "ETH",  "name": "ETHEREUM (ETH)",  "cdx": "ETHINR",  "yf": "ETH-INR"},
-    {"id": "SOL",  "name": "SOLANA (SOL)",    "cdx": "SOLINR",  "yf": "SOL-INR"},
-    {"id": "XRP",  "name": "RIPPLE (XRP)",    "cdx": "XRPINR",  "yf": "XRP-INR"},
-    {"id": "DOGE", "name": "DOGECOIN (DOGE)", "cdx": "DOGEINR", "yf": "DOGE-INR"},
-    {"id": "BNB",  "name": "BNB (BNB)",       "cdx": "BNBINR",  "yf": "BNB-INR"},
-]
-
+# All requested timeframes: 1m, 5m, 15m, 30m, 1h, 1D
 TIMEFRAMES = [
-    ("1m", "1m", "1d"),
-    ("5m", "5m", "5d"),
+    ("1m",  "1m",  "1d"),
+    ("5m",  "5m",  "5d"),
     ("15m", "15m", "5d"),
     ("30m", "30m", "1mo"),
-    ("1D", "1d", "6mo"),
+    ("1h",  "60m", "1mo"),
+    ("1D",  "1d",  "6mo"),
 ]
-
-TF_RISK_PARAMS = {
-    "1m":  {"t1": 1.10, "t2": 1.85, "sl": 1.00},
-    "5m":  {"t1": 1.25, "t2": 2.15, "sl": 1.15},
-    "15m": {"t1": 1.45, "t2": 2.50, "sl": 1.25},
-    "30m": {"t1": 1.70, "t2": 2.90, "sl": 1.40},
-    "1D":  {"t1": 2.00, "t2": 3.40, "sl": 1.60},
-}
 
 
 def get_ist_now():
     return datetime.now(timezone(timedelta(hours=5, minutes=30)))
 
 
+def get_week_key():
+    now = get_ist_now()
+    year, week, _ = now.isocalendar()
+    return f"{year}-W{week:02d}"
+
+
 def is_indian_market_open():
     now = get_ist_now()
     if now.weekday() >= 5:
-        return False, "NSE Closed (Crypto 24/7 LIVE)"
+        return False, "NSE/BSE Weekend Closed"
     mins = now.hour * 60 + now.minute
     if 555 <= mins <= 930:
-        return True, "NSE + CRYPTO LIVE"
+        return True, "NSE / BSE LIVE"
     elif mins < 555:
-        return False, "NSE Pre-Open (Crypto 24/7 LIVE)"
-    return False, "NSE Closed (Crypto 24/7 LIVE)"
-
-
-def is_prime_entry_window():
-    """NSE Safe Entry Window: 9:20 AM to 3:20 PM IST."""
-    now = get_ist_now()
-    if now.weekday() >= 5:
-        return False
-    mins = now.hour * 60 + now.minute
-    return 560 <= mins <= 920
+        return False, "NSE Pre-Open (9:15 AM)"
+    return False, "Market Closed (3:30 PM)"
 
 
 # ==========================================
-# CRASH-PROOF & RESTART-PROOF 24-HOUR STORAGE
+# 7-DAY (1 WEEK) PERSISTENT STORAGE ENGINE
 # ==========================================
 @st.cache_resource
 def get_global_vault():
     return {
         "lock": threading.Lock(),
-        "date": "",
+        "week_key": "",
         "active_tf_trades": {},
-        "outer_status": {},
-        "daily_ledger": [],
-        "feed_lock": {},
+        "weekly_ledger": [],
         "last_spots": {},
         "last_save_hash": "",
         "latest_alert": None,
     }
 
 
-def _vault_filepath(date_str):
+def _vault_filepath(week_key):
     os.makedirs(".qp_vault", exist_ok=True)
-    return f".qp_vault/trades_v8_{date_str}.json"
+    return f".qp_vault/ha_weekly_v1_{week_key}.json"
+
+
+def cleanup_old_vaults():
+    """Keep last 2 weeks of files so current 7-day cycle never clears early."""
+    try:
+        if not os.path.exists(".qp_vault"):
+            return
+        files = sorted(os.listdir(".qp_vault"))
+        if len(files) > 3:
+            for old_f in files[:-3]:
+                os.remove(os.path.join(".qp_vault", old_f))
+    except Exception:
+        pass
 
 
 def merge_vault_records(vault, external_data):
     if not external_data or not isinstance(external_data, dict):
         return False
     changed = False
-    ext_ledger = external_data.get("daily_ledger", [])
+    ext_ledger = external_data.get("weekly_ledger", [])
     ext_active = external_data.get("active_tf_trades", {})
-    ext_outer = external_data.get("outer_status", {})
 
-    existing_map = {item["uid"]: item for item in vault["daily_ledger"] if "uid" in item}
+    existing_map = {item["uid"]: item for item in vault["weekly_ledger"] if "uid" in item}
     status_rank = {"LIVE": 1, "T1 HIT": 2, "T2 HIT": 3, "SL HIT": 4}
 
     for item in ext_ledger:
@@ -298,7 +254,7 @@ def merge_vault_records(vault, external_data):
         if not uid:
             continue
         if uid not in existing_map:
-            vault["daily_ledger"].append(item)
+            vault["weekly_ledger"].append(item)
             existing_map[uid] = item
             changed = True
         else:
@@ -315,29 +271,23 @@ def merge_vault_records(vault, external_data):
         elif uid in existing_map:
             vault["active_tf_trades"][tkey] = existing_map[uid]
 
-    for aid, st_obj in ext_outer.items():
-        if aid not in vault["outer_status"]:
-            vault["outer_status"][aid] = st_obj
-            changed = True
-
-    vault["daily_ledger"].sort(key=lambda x: x.get("uid", ""), reverse=True)
+    vault["weekly_ledger"].sort(key=lambda x: x.get("sort_ts", 0), reverse=True)
     return changed
 
 
-def load_daily_vault():
+def load_weekly_vault():
     vault = get_global_vault()
-    today_str = get_ist_now().strftime("%Y-%m-%d")
+    week_key = get_week_key()
 
     with vault["lock"]:
-        if vault["date"] != today_str:
-            vault["date"] = today_str
+        if vault["week_key"] != week_key:
+            vault["week_key"] = week_key
             vault["active_tf_trades"] = {}
-            vault["outer_status"] = {}
-            vault["daily_ledger"] = []
-            vault["feed_lock"] = {}
+            vault["weekly_ledger"] = []
             vault["last_spots"] = {}
+            cleanup_old_vaults()
 
-            fpath = _vault_filepath(today_str)
+            fpath = _vault_filepath(week_key)
             if os.path.exists(fpath):
                 try:
                     with open(fpath, "r", encoding="utf-8") as f:
@@ -345,30 +295,29 @@ def load_daily_vault():
                 except Exception:
                     pass
 
-        qp_b64 = st.query_params.get("v_sync", "")
+        qp_b64 = st.query_params.get("w_sync", "")
         if qp_b64:
             try:
                 decoded = json.loads(base64.urlsafe_b64decode(qp_b64.encode("utf-8")).decode("utf-8"))
-                if decoded.get("date") == today_str:
+                if decoded.get("week_key") == week_key:
                     merge_vault_records(vault, decoded)
             except Exception:
                 pass
 
-    return vault, today_str
+    return vault, week_key
 
 
-def save_daily_vault(vault):
-    today_str = vault["date"]
-    if not today_str:
+def save_weekly_vault(vault):
+    week_key = vault["week_key"]
+    if not week_key:
         return
-    fpath = _vault_filepath(today_str)
+    fpath = _vault_filepath(week_key)
     tmp_path = f"{fpath}.tmp"
     with vault["lock"]:
         payload = {
-            "date": today_str,
+            "week_key": week_key,
             "active_tf_trades": vault["active_tf_trades"],
-            "outer_status": vault["outer_status"],
-            "daily_ledger": vault["daily_ledger"],
+            "weekly_ledger": vault["weekly_ledger"][:400],
         }
         sig = json.dumps(payload, sort_keys=True)
         if sig == vault.get("last_save_hash"):
@@ -383,18 +332,17 @@ def save_daily_vault(vault):
             pass
 
 
-def render_browser_vault_and_notifier(vault, today_str):
+def render_browser_vault_and_notifier(vault, week_key):
     with vault["lock"]:
         payload = {
-            "date": today_str,
+            "week_key": week_key,
             "active_tf_trades": vault["active_tf_trades"],
-            "outer_status": vault["outer_status"],
-            "daily_ledger": vault["daily_ledger"],
+            "weekly_ledger": vault["weekly_ledger"][:250],
         }
         alert_obj = vault.get("latest_alert")
 
     encoded = base64.urlsafe_b64encode(json.dumps(payload).encode("utf-8")).decode("utf-8")
-    server_count = len(payload["daily_ledger"])
+    server_count = len(payload["weekly_ledger"])
     alert_id = alert_obj["id"] if alert_obj else ""
     alert_title = alert_obj["title"].replace('"', "'") if alert_obj else ""
     alert_body = alert_obj["body"].replace('"', "'") if alert_obj else ""
@@ -402,7 +350,7 @@ def render_browser_vault_and_notifier(vault, today_str):
     components.html(f"""
     <script>
       (function() {{
-        const KEY = "qp_vault_v8_{today_str}";
+        const KEY = "qp_ha_weekly_{week_key}";
         const serverB64 = "{encoded}";
         const serverCount = {server_count};
         const savedB64 = localStorage.getItem(KEY);
@@ -414,11 +362,11 @@ def render_browser_vault_and_notifier(vault, today_str):
             try {{
               const sObj = JSON.parse(atob(serverB64.replace(/-/g, '+').replace(/_/g, '/')));
               const lObj = JSON.parse(atob(savedB64.replace(/-/g, '+').replace(/_/g, '/')));
-              if ((sObj.daily_ledger || []).length >= (lObj.daily_ledger || []).length) {{
+              if ((sObj.weekly_ledger || []).length >= (lObj.weekly_ledger || []).length) {{
                 localStorage.setItem(KEY, serverB64);
-              }} else if (!window.parent.location.search.includes("v_sync=")) {{
+              }} else if (!window.parent.location.search.includes("w_sync=")) {{
                 const url = new URL(window.parent.location.href);
-                url.searchParams.set("v_sync", savedB64);
+                url.searchParams.set("w_sync", savedB64);
                 window.parent.history.replaceState(null, "", url.toString());
                 window.parent.location.reload();
               }}
@@ -426,9 +374,9 @@ def render_browser_vault_and_notifier(vault, today_str):
               localStorage.setItem(KEY, serverB64);
             }}
           }}
-        }} else if (savedB64 && !window.parent.location.search.includes("v_sync=")) {{
+        }} else if (savedB64 && !window.parent.location.search.includes("w_sync=")) {{
           const url = new URL(window.parent.location.href);
-          url.searchParams.set("v_sync", savedB64);
+          url.searchParams.set("w_sync", savedB64);
           window.parent.history.replaceState(null, "", url.toString());
           window.parent.location.reload();
         }}
@@ -440,8 +388,8 @@ def render_browser_vault_and_notifier(vault, today_str):
         }} catch(e) {{}}
 
         const alertId = "{alert_id}";
-        if (alertId && localStorage.getItem("qp_last_notified") !== alertId) {{
-          localStorage.setItem("qp_last_notified", alertId);
+        if (alertId && localStorage.getItem("qp_ha_last_alert") !== alertId) {{
+          localStorage.setItem("qp_ha_last_alert", alertId);
           try {{
             if ("Notification" in window && Notification.permission === "granted") {{
               new Notification("{alert_title}", {{ body: "{alert_body}", requireInteraction: true }});
@@ -462,12 +410,14 @@ def render_browser_vault_and_notifier(vault, today_str):
     """, height=0, width=0)
 
 
-def http_json(url, headers=None, timeout=2.0):
+# ==========================================
+# LIVE DATA FETCHERS (ZERO-DELAY OHLC)
+# ==========================================
+def http_json(url, headers=None, timeout=2.5):
     default_headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36",
         "Accept": "application/json,text/plain,*/*",
-        "Cache-Control": "no-cache, no-store, must-revalidate",
-        "Pragma": "no-cache",
+        "Cache-Control": "no-cache",
     }
     if headers:
         default_headers.update(headers)
@@ -476,34 +426,12 @@ def http_json(url, headers=None, timeout=2.0):
         return json.loads(r.read().decode("utf-8"))
 
 
-# ==========================================
-# LIVE SPOT ENGINES: NSE/BSE + COINDCX INR
-# ==========================================
-def fetch_coindcx_inr_prices():
-    try:
-        data = http_json(f"https://api.coindcx.com/exchange/ticker?_={int(time.time() * 1000)}", timeout=2.0)
-        wanted = {c["cdx"]: c["id"] for c in CRYPTO_ASSETS}
-        out = {}
-        for row in data:
-            mkt = row.get("market")
-            if mkt in wanted:
-                cid = wanted[mkt]
-                ltp = float(row.get("last_price") or 0)
-                chg_pct = float(row.get("change_24_hour") or 0)
-                if ltp > 0:
-                    prev = ltp / (1.0 + chg_pct / 100.0) if (1.0 + chg_pct / 100.0) != 0 else ltp
-                    out[cid] = (ltp, prev)
-        return out
-    except Exception:
-        return {}
-
-
 def fetch_nse_direct_ltp():
     try:
         data = http_json(
             f"https://www.nseindia.com/api/allIndices?_={int(time.time() * 1000)}",
             headers={"Referer": "https://www.nseindia.com/market-data/live-equity-market"},
-            timeout=1.8,
+            timeout=2.0,
         )
         out = {}
         for item in data.get("data", []):
@@ -522,7 +450,7 @@ def fetch_bse_sensex_ltp():
         data = http_json(
             f"https://api.bseindia.com/BseIndiaAPI/api/GetSensexData/w?_={int(time.time() * 1000)}",
             headers={"Referer": "https://www.bseindia.com/"},
-            timeout=1.8,
+            timeout=2.0,
         )
         if isinstance(data, list) and len(data) > 0:
             row = data[0]
@@ -535,910 +463,593 @@ def fetch_bse_sensex_ltp():
         return 0.0, 0.0
 
 
-def fetch_groww_instant_spot(groww_slug):
+def fetch_yahoo_candles(symbol, interval, range_str):
     try:
+        encoded = urllib.parse.quote(symbol)
         ts = int(time.time() * 1000)
-        url = f"https://groww.in/v1/api/stocks_data/v1/accord_points/exchange/NSE/segment/CASH/latest_indices_ohlc/{groww_slug}?_={ts}"
-        data = http_json(url, timeout=1.8)
-        ltp = float(data.get("ltp") or data.get("close") or 0)
-        prev = float(data.get("close") or ltp)
-        return ltp, prev
+        url = f"https://query2.finance.yahoo.com/v8/finance/chart/{encoded}?interval={interval}&range={range_str}&_={ts}"
+        data = http_json(url, timeout=2.5)
+        res = data["chart"]["result"][0]
+        meta = res.get("meta", {})
+        quote = res["indicators"]["quote"][0]
+        timestamps = res.get("timestamp", [])
+
+        rows = []
+        for i in range(len(timestamps)):
+            o = quote["open"][i]
+            h = quote["high"][i]
+            l = quote["low"][i]
+            c = quote["close"][i]
+            if o is not None and h is not None and l is not None and c is not None:
+                rows.append({"ts": timestamps[i], "open": float(o), "high": float(h), "low": float(l), "close": float(c)})
+        if len(rows) < 10:
+            return None, 0.0, 0.0
+        df = pd.DataFrame(rows)
+        ltp = float(meta.get("regularMarketPrice") or df["close"].iloc[-1])
+        prev = float(meta.get("chartPreviousClose") or df["close"].iloc[-2])
+        return df, ltp, prev
     except Exception:
-        return 0.0, 0.0
-
-
-def fetch_yahoo_instant_spot(yf_symbol):
-    try:
-        ts = int(time.time() * 1000)
-        url = f"https://query2.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(yf_symbol)}?interval=1m&range=1d&_={ts}"
-        res = http_json(url, timeout=2.0)["chart"]["result"][0]["meta"]
-        spot = float(res.get("regularMarketPrice") or 0)
-        prev = float(res.get("chartPreviousClose") or res.get("previousClose") or spot)
-        mkt_t = int(res.get("regularMarketTime") or 0)
-        return spot, prev, mkt_t
-    except Exception:
-        return 0.0, 0.0, 0
-
-
-def get_synchronized_spots(vault):
-    sync_ts = get_ist_now().strftime("%I:%M:%S %p")
-    spots = {}
-
-    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
-        f_nse = ex.submit(fetch_nse_direct_ltp)
-        f_bse = ex.submit(fetch_bse_sensex_ltp)
-        f_cdx = ex.submit(fetch_coindcx_inr_prices)
-        f_groww = {a["id"]: ex.submit(fetch_groww_instant_spot, a["groww"]) for a in FNO_ASSETS}
-        f_yf = {a["id"]: ex.submit(fetch_yahoo_instant_spot, a["yf"]) for a in FNO_ASSETS}
-
-        nse_res = f_nse.result()
-        bse_ltp, bse_prev = f_bse.result()
-        cdx_prices = f_cdx.result()
-
-        for a in FNO_ASSETS:
-            aid = a["id"]
-            g_spot, g_prev = f_groww[aid].result()
-            yf_spot, yf_prev, yf_mkt_t = f_yf[aid].result()
-
-            candidates = {}
-            if aid in nse_res and nse_res[aid][0] > 0:
-                candidates["EXCHANGE"] = (nse_res[aid][0], nse_res[aid][1], 9999999999)
-            if aid == "SENSEX" and bse_ltp > 0:
-                candidates["EXCHANGE"] = (bse_ltp, bse_prev, 9999999999)
-            if g_spot > 0:
-                candidates["GROWW"] = (g_spot, yf_prev if yf_prev > 0 else g_prev, int(time.time()))
-            if yf_spot > 0:
-                candidates["YAHOO"] = (yf_spot, yf_prev, yf_mkt_t)
-
-            locked_src = vault["feed_lock"].get(aid)
-            chosen = None
-            for src_key in ("EXCHANGE", "GROWW", "YAHOO"):
-                if src_key in candidates:
-                    if locked_src is None or src_key == locked_src or src_key == "EXCHANGE":
-                        chosen = (src_key, candidates[src_key])
-                        vault["feed_lock"][aid] = src_key
-                        break
-            if chosen is None and candidates:
-                first_k = next(iter(candidates))
-                chosen = (first_k, candidates[first_k])
-                vault["feed_lock"][aid] = first_k
-
-            if chosen:
-                src_key, (sp, pr, mkt_t) = chosen
-                prev_entry = vault["last_spots"].get(aid)
-                if prev_entry and src_key == "YAHOO" and mkt_t < prev_entry[4]:
-                    sp, pr = prev_entry[0], prev_entry[1]
-                entry = (sp, pr, "LIVE SYNC", sync_ts, mkt_t)
-                vault["last_spots"][aid] = entry
-                spots[aid] = (sp, pr, "LIVE SYNC", sync_ts)
-            elif aid in vault["last_spots"]:
-                sp, pr, _, _, _ = vault["last_spots"][aid]
-                spots[aid] = (sp, pr, "LIVE SYNC", sync_ts)
-
-    return spots, cdx_prices, sync_ts
+        return None, 0.0, 0.0
 
 
 # ==========================================
-# BACKGROUND CANDLES & TUNED HIGH-WIN-RATE ENGINE
+# PURE HEIKIN-ASHI + SUPPORT/RESISTANCE ENGINE
+# (ZERO INDICATORS)
 # ==========================================
-@st.cache_data(ttl=10, show_spinner=False)
-def fetch_candles_cached(yf_symbol, interval, rng):
-    try:
-        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(yf_symbol)}?interval={interval}&range={rng}"
-        res = http_json(url, timeout=3.0)["chart"]["result"][0]
-        meta = res["meta"]
-        q = res["indicators"]["quote"][0]
-        candles = []
-        for o, h, l, c, v in zip(q.get("open", []), q.get("high", []), q.get("low", []), q.get("close", []), q.get("volume", [])):
-            if None not in (o, h, l, c):
-                candles.append({"o": float(o), "h": float(h), "l": float(l), "c": float(c), "v": float(v or 100)})
-        spot = float(meta.get("regularMarketPrice") or (candles[-1]["c"] if candles else 0))
-        prev = float(meta.get("chartPreviousClose") or meta.get("previousClose") or spot)
-        return spot, prev, candles[-80:]
-    except Exception:
-        return 0.0, 0.0, []
+def compute_heikin_ashi(df):
+    """Pure Heikin-Ashi candle transformation."""
+    ha_close = (df["open"] + df["high"] + df["low"] + df["close"]) / 4.0
+    ha_open = [0.0] * len(df)
+    ha_open[0] = (df["open"].iloc[0] + df["close"].iloc[0]) / 2.0
+    for i in range(1, len(df)):
+        ha_open[i] = (ha_open[i - 1] + ha_close.iloc[i - 1]) / 2.0
+
+    ha_df = pd.DataFrame({
+        "ts": df["ts"],
+        "ha_open": ha_open,
+        "ha_close": ha_close,
+        "real_high": df["high"],
+        "real_low": df["low"],
+        "real_close": df["close"],
+    })
+    ha_df["ha_high"] = ha_df[["real_high", "ha_open", "ha_close"]].max(axis=1)
+    ha_df["ha_low"] = ha_df[["real_low", "ha_open", "ha_close"]].min(axis=1)
+    ha_df["color"] = ["GREEN" if c >= o else "RED" for c, o in zip(ha_df["ha_close"], ha_df["ha_open"])]
+    return ha_df
 
 
-def calc_ema(vals, p):
-    if not vals:
-        return [0.0]
-    k = 2 / (p + 1)
-    out = [vals[0]]
-    for x in vals[1:]:
-        out.append(x * k + out[-1] * (1 - k))
-    return out
+def find_pure_sr_levels(df, current_price):
+    """
+    Pure Price-Action Support & Resistance using Swing Highs & Swing Lows
+    (Zero mathematical indicators).
+    """
+    highs = df["high"].tolist()
+    lows = df["low"].tolist()
+    n = len(df)
+    resistances = []
+    supports = []
+
+    for i in range(2, n - 2):
+        # Swing High = Pure Resistance
+        if highs[i] >= highs[i - 1] and highs[i] >= highs[i - 2] and highs[i] >= highs[i + 1] and highs[i] >= highs[i + 2]:
+            if highs[i] > current_price:
+                resistances.append(highs[i])
+        # Swing Low = Pure Support
+        if lows[i] <= lows[i - 1] and lows[i] <= lows[i - 2] and lows[i] <= lows[i + 1] and lows[i] <= lows[i + 2]:
+            if lows[i] < current_price:
+                supports.append(lows[i])
+
+    # Fallback to structural range extremes if price is near all-time/session high or low
+    period_high = max(highs[:-1])
+    period_low = min(lows[:-1])
+
+    near_res = min(resistances) if resistances else max(period_high, current_price * 1.004)
+    far_res = sorted(list(set(resistances)))[1] if len(set(resistances)) > 1 else near_res + (near_res - current_price) * 0.85
+
+    near_sup = max(supports) if supports else min(period_low, current_price * 0.996)
+    far_sup = sorted(list(set(supports)), reverse=True)[1] if len(set(supports)) > 1 else near_sup - (current_price - near_sup) * 0.85
+
+    return round(near_sup, 2), round(far_sup, 2), round(near_res, 2), round(far_res, 2)
 
 
-def calc_rsi(closes, p=14):
-    if len(closes) < p + 1:
-        return 50.0
-    g, l = 0.0, 0.0
-    for i in range(len(closes) - p, len(closes)):
-        d = closes[i] - closes[i - 1]
-        if d >= 0:
-            g += d
-        else:
-            l -= d
-    return 95.0 if l == 0 else 100.0 - 100.0 / (1.0 + (g / p) / (l / p))
-
-
-def calc_atr(candles, p=14):
-    if len(candles) < 2:
-        return 10.0
-    trs = [max(c["h"] - c["l"], abs(c["h"] - candles[i - 1]["c"]), abs(c["l"] - candles[i - 1]["c"])) for i, c in enumerate(candles) if i > 0]
-    sl = trs[-p:]
-    return sum(sl) / len(sl)
-
-
-def calc_adx(candles, p=14):
-    if len(candles) < p + 2:
-        return 20.0
-    pdm, mdm, trs = 0.0, 0.0, 0.0
-    for i in range(len(candles) - p, len(candles)):
-        c, prev = candles[i], candles[i - 1]
-        up, dn = c["h"] - prev["h"], prev["l"] - c["l"]
-        pdm += up if (up > dn and up > 0) else 0.0
-        mdm += dn if (dn > up and dn > 0) else 0.0
-        trs += max(c["h"] - c["l"], abs(c["h"] - prev["c"]), abs(c["l"] - prev["c"]))
-    if trs == 0:
-        return 20.0
-    pdi, mdi = (pdm / trs) * 100, (mdm / trs) * 100
-    return 20.0 if (pdi + mdi) == 0 else min(70.0, max(10.0, abs(pdi - mdi) / (pdi + mdi) * 100))
-
-
-def analyze_tf_tuned(candles):
-    """Balanced High-Win-Rate Confluence: 9/21/50 EMA + VWAP + S&R + RSI (52-74 / 26-48) + ADX >= 18."""
-    if len(candles) < 22:
+def evaluate_ha_strategy(df, tf_label, step=None):
+    """
+    USER'S EXACT HEIKIN-ASHI + SUPPORT/RESISTANCE METHOD:
+    1. Detect a streak of 2 or more consecutive same-color HA candles (e.g. >=2 GREEN or >=2 RED).
+    2. Next, an opposite-color HA pullback/indecision candle forms -> Lock its exact High & Low.
+    3. Wait for a subsequent candle to BREAK AND FINISH (CLOSE) beyond that opposite candle's High (BUY) or Low (SELL).
+    4. Pro HA Best-Practice Filter: Confirm strong HA body close (no opposite rejection wick on breakout candle)
+       and check Support/Resistance room so targets reach next structural S/R level cleanly.
+    """
+    if df is None or len(df) < 12:
         return None
-    closes = [c["c"] for c in candles]
-    last = candles[-1]
-    prev_c = candles[-2]
 
-    e9 = calc_ema(closes, 9)[-1]
-    e21 = calc_ema(closes, 21)[-1]
-    e50 = calc_ema(closes, 50)[-1]
-    rsi = calc_rsi(closes, 14)
-    atr = calc_atr(candles, 14)
-    adx = calc_adx(candles, 14)
+    ha = compute_heikin_ashi(df)
+    # Use completed candles for confirmation (iloc[-2] is the latest finished candle, iloc[-1] is currently forming)
+    finished = ha.iloc[:-1].reset_index(drop=True)
+    if len(finished) < 8:
+        return None
 
-    pv = sum(((c["h"] + c["l"] + c["c"]) / 3) * c["v"] for c in candles[-25:])
-    vv = sum(c["v"] for c in candles[-25:])
-    vwap = pv / vv if vv > 0 else last["c"]
+    breakout_candle = finished.iloc[-1]
+    b_color = breakout_candle["color"]
+    b_close = float(breakout_candle["ha_close"])
+    b_open = float(breakout_candle["ha_open"])
+    b_high = float(breakout_candle["ha_high"])
+    b_low = float(breakout_candle["ha_low"])
+    real_entry = float(breakout_candle["real_close"])
 
-    res_lvl = max(c["h"] for c in candles[-14:-1])
-    sup_lvl = min(c["l"] for c in candles[-14:-1])
+    # Look back up to 5 finished candles to find the opposite-color pause candle preceded by >=2 same-color candles
+    matched_setup = None
+    for idx in range(len(finished) - 2, max(1, len(finished) - 6), -1):
+        opp_candle = finished.iloc[idx]
+        opp_color = opp_candle["color"]
+        opp_high = float(opp_candle["ha_high"])
+        opp_low = float(opp_candle["ha_low"])
 
-    bull_candle = last["c"] >= prev_c["c"]
-    bear_candle = last["c"] <= prev_c["c"]
+        # Count consecutive same-color candles immediately BEFORE opp_candle
+        streak_color = finished.iloc[idx - 1]["color"]
+        if streak_color == opp_color:
+            continue
 
-    bull_match = (
-        last["c"] > e9 > e21
-        and last["c"] > e50
-        and last["c"] > vwap
-        and last["c"] >= res_lvl - atr * 0.25
-        and 52.0 <= rsi <= 74.0
-        and adx >= 18.0
-        and bull_candle
-    )
+        streak_count = 0
+        for k in range(idx - 1, -1, -1):
+            if finished.iloc[k]["color"] == streak_color:
+                streak_count += 1
+            else:
+                break
 
-    bear_match = (
-        last["c"] < e9 < e21
-        and last["c"] < e50
-        and last["c"] < vwap
-        and last["c"] <= sup_lvl + atr * 0.25
-        and 26.0 <= rsi <= 48.0
-        and adx >= 18.0
-        and bear_candle
-    )
+        if streak_count >= 2:
+            # Check if latest finished candle broke AND closed beyond opp_candle's High or Low
+            # BUY BREAKOUT: Finished above opp_candle High + HA Green body
+            if b_color == "GREEN" and b_close > opp_high and real_entry > opp_high:
+                # Pro HA Filter: Strong bullish HA candle (no big lower wick)
+                lower_wick = min(b_open, b_close) - b_low
+                body = abs(b_close - b_open)
+                is_strong_ha = lower_wick <= (body * 0.35)
+                if is_strong_ha:
+                    matched_setup = {
+                        "side": "BUY",
+                        "streak_color": streak_color,
+                        "streak_count": streak_count,
+                        "opp_color": opp_color,
+                        "opp_high": round(opp_high, 2),
+                        "opp_low": round(opp_low, 2),
+                        "setup_ts": int(opp_candle["ts"]),
+                    }
+                    break
 
-    bias = "BULL" if bull_match else ("BEAR" if bear_match else "NEUT")
-    return {"bias": bias, "atr": atr, "price": last["c"]}
+            # SELL BREAKOUT: Finished below opp_candle Low + HA Red body
+            elif b_color == "RED" and b_close < opp_low and real_entry < opp_low:
+                # Pro HA Filter: Strong bearish HA candle (no big upper wick)
+                upper_wick = b_high - max(b_open, b_close)
+                body = abs(b_close - b_open)
+                is_strong_ha = upper_wick <= (body * 0.35)
+                if is_strong_ha:
+                    matched_setup = {
+                        "side": "SELL",
+                        "streak_color": streak_color,
+                        "streak_count": streak_count,
+                        "opp_color": opp_color,
+                        "opp_high": round(opp_high, 2),
+                        "opp_low": round(opp_low, 2),
+                        "setup_ts": int(opp_candle["ts"]),
+                    }
+                    break
 
+    near_sup, far_sup, near_res, far_res = find_pure_sr_levels(df.iloc[:-1], real_entry)
 
-@st.cache_data(ttl=10, show_spinner=False)
-def scan_all_constituent_stocks_cached():
-    def _scan_one(sym):
-        _, _, c5 = fetch_candles_cached(sym, "5m", "5d")
-        if len(c5) < 22:
-            return sym, "NEUT", 0.0
-        closes = [x["c"] for x in c5]
-        e9 = calc_ema(closes, 9)[-1]
-        e21 = calc_ema(closes, 21)[-1]
-        e50 = calc_ema(closes, 50)[-1]
-        rsi = calc_rsi(closes, 14)
-        ltp = closes[-1]
-        if ltp > e9 > e21 and ltp > e50 and rsi >= 52:
-            return sym, "BULL", ltp
-        if ltp < e9 < e21 and ltp < e50 and rsi <= 48:
-            return sym, "BEAR", ltp
-        return sym, "NEUT", ltp
-
-    results = {}
-    prices = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
-        for sym, st_bias, ltp in ex.map(_scan_one, ALL_BACKEND_STOCKS):
-            results[sym] = st_bias
-            if ltp > 0:
-                prices[sym] = ltp
-    return results, prices
-
-
-@st.cache_data(ttl=10, show_spinner=False)
-def scan_all_markets_cached():
-    stock_map, stock_prices = scan_all_constituent_stocks_cached()
-    index_out = {}
-
-    def _scan_asset(asset):
-        aid = asset["id"]
-        tf_res = {}
-        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
-            futs = {lbl: ex.submit(fetch_candles_cached, asset["yf"], iv, rng) for lbl, iv, rng in TIMEFRAMES}
-            for lbl, fut in futs.items():
-                _, _, candles = fut.result()
-                tf_res[lbl] = analyze_tf_tuned(candles)
-
-        bull_c = sum(1 for s in asset["stocks"] if stock_map.get(s) == "BULL")
-        bear_c = sum(1 for s in asset["stocks"] if stock_map.get(s) == "BEAR")
-        tot_s = len(asset["stocks"])
-
-        bull_tfs = [lbl for lbl, _, _ in TIMEFRAMES if tf_res.get(lbl) and tf_res[lbl]["bias"] == "BULL"]
-        bear_tfs = [lbl for lbl, _, _ in TIMEFRAMES if tf_res.get(lbl) and tf_res[lbl]["bias"] == "BEAR"]
-
-        min_stocks = max(2, int(tot_s * 0.20))
-        side = None
-        aligned = []
-        if len(bull_tfs) >= 2 and bull_c >= min_stocks and bull_c > bear_c:
-            side = "BUY"
-            aligned = bull_tfs
-        elif len(bear_tfs) >= 2 and bear_c >= min_stocks and bear_c > bull_c:
-            side = "SELL"
-            aligned = bear_tfs
-
-        ref = tf_res.get("5m") or tf_res.get("15m") or tf_res.get("1m")
-        atr = ref["atr"] if ref else 35.0
-        return aid, {
-            "tf_res": tf_res,
-            "bull_c": bull_c,
-            "bear_c": bear_c,
-            "tot_s": tot_s,
-            "side": side,
-            "aligned": aligned,
-            "atr": atr,
+    if not matched_setup:
+        return {
+            "active": False,
+            "near_sup": near_sup,
+            "near_res": near_res,
+            "ha_color": b_color,
         }
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
-        for aid, data in ex.map(_scan_asset, FNO_ASSETS):
-            index_out[aid] = data
+    side = matched_setup["side"]
+    opp_high = matched_setup["opp_high"]
+    opp_low = matched_setup["opp_low"]
+    candle_range = max(opp_high - opp_low, real_entry * 0.0012)
 
-    # Scan Top NSE Stocks
-    candidate_stocks = [s for s in TOP_SCAN_STOCKS if stock_map.get(s) in ("BULL", "BEAR")]
-    stock_setups = {}
+    if side == "BUY":
+        sl = round(min(opp_low, real_entry - candle_range * 1.15), 2)
+        risk = max(real_entry - sl, real_entry * 0.001)
+        # Target 1 = Nearest Resistance or 1.5x Risk; Target 2 = Next Resistance or 2.6x Risk
+        t1 = round(max(near_res, real_entry + risk * 1.5), 2) if near_res > real_entry else round(real_entry + risk * 1.5, 2)
+        t2 = round(max(far_res, t1 + risk * 1.1), 2) if far_res > t1 else round(real_entry + risk * 2.6, 2)
+        strike_txt = f"{int(round(real_entry / step) * step)} CE" if step else "CASH / FUT BUY"
+        setup_desc = (
+            f"{matched_setup['streak_count']} {matched_setup['streak_color']} HA -> "
+            f"{matched_setup['opp_color']} Pause (H:{opp_high} / L:{opp_low}) -> "
+            f"Break & Close ABOVE {opp_high} | Target till Resistance {t1}"
+        )
+    else:
+        sl = round(max(opp_high, real_entry + candle_range * 1.15), 2)
+        risk = max(sl - real_entry, real_entry * 0.001)
+        # Target 1 = Nearest Support or 1.5x Risk; Target 2 = Next Support or 2.6x Risk
+        t1 = round(min(near_sup, real_entry - risk * 1.5), 2) if near_sup < real_entry else round(real_entry - risk * 1.5, 2)
+        t2 = round(min(far_sup, t1 - risk * 1.1), 2) if far_sup < t1 else round(real_entry - risk * 2.6, 2)
+        strike_txt = f"{int(round(real_entry / step) * step)} PE" if step else "CASH / FUT SELL"
+        setup_desc = (
+            f"{matched_setup['streak_count']} {matched_setup['streak_color']} HA -> "
+            f"{matched_setup['opp_color']} Pause (H:{opp_high} / L:{opp_low}) -> "
+            f"Break & Close BELOW {opp_low} | Target till Support {t1}"
+        )
 
-    def _scan_stock_detail(sym):
-        clean_name = sym.replace(".NS", "")
-        tf_res = {}
-        spot_p = stock_prices.get(sym, 0.0)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
-            futs = {lbl: ex.submit(fetch_candles_cached, sym, iv, rng) for lbl, iv, rng in TIMEFRAMES[1:]}
-            for lbl, fut in futs.items():
-                sp, _, candles = fut.result()
-                if sp > 0:
-                    spot_p = sp
-                tf_res[lbl] = analyze_tf_tuned(candles)
+    return {
+        "active": True,
+        "side": side,
+        "entry": round(real_entry, 2),
+        "sl": sl,
+        "t1": t1,
+        "t2": t2,
+        "near_sup": near_sup,
+        "near_res": near_res,
+        "opp_high": opp_high,
+        "opp_low": opp_low,
+        "strike": strike_txt,
+        "desc": setup_desc,
+        "setup_ts": matched_setup["setup_ts"],
+    }
 
-        bull_tfs = [lbl for lbl in ("5m", "15m", "30m", "1D") if tf_res.get(lbl) and tf_res[lbl]["bias"] == "BULL"]
-        bear_tfs = [lbl for lbl in ("5m", "15m", "30m", "1D") if tf_res.get(lbl) and tf_res[lbl]["bias"] == "BEAR"]
 
-        side = None
-        aligned = []
-        if len(bull_tfs) >= 2:
-            side = "BUY"
-            aligned = bull_tfs
-        elif len(bear_tfs) >= 2:
-            side = "SELL"
-            aligned = bear_tfs
+# ==========================================
+# BACKGROUND SCANNER + 1-WEEK LEDGER UPDATER
+# ==========================================
+def update_trade_lifecycle(vault, asset_id, asset_name, asset_type, tf_label, sig, live_price):
+    now_ist = get_ist_now()
+    time_str = now_ist.strftime("%d %b, %I:%M:%S %p")
+    sort_ts = int(now_ist.timestamp())
+    tkey = f"{asset_id}_{tf_label}"
 
-        ref = tf_res.get("5m") or tf_res.get("15m")
-        atr = ref["atr"] if ref else max(1.5, spot_p * 0.005)
-        return clean_name, {
-            "symbol": clean_name,
-            "price": spot_p,
-            "tf_res": tf_res,
-            "side": side,
-            "aligned": aligned,
-            "atr": atr,
-        }
+    with vault["lock"]:
+        cur = vault["active_tf_trades"].get(tkey)
 
-    if candidate_stocks:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
-            for cname, sdata in ex.map(_scan_stock_detail, candidate_stocks):
-                stock_setups[cname] = sdata
+        # 1. Monitor existing LIVE / T1 HIT trade for Target or SL hit
+        if cur and cur["status"] in ("LIVE", "T1 HIT"):
+            side = cur["side"]
+            if side == "BUY":
+                if live_price <= cur["sl"] and cur["status"] == "LIVE":
+                    cur["status"] = "SL HIT"
+                    cur["hit_time"] = time_str
+                    cur["hit_price"] = round(live_price, 2)
+                    vault["latest_alert"] = {
+                        "id": f"sl_{cur['uid']}_{sort_ts}",
+                        "title": f"SL HIT: {asset_name} ({tf_label})",
+                        "body": f"BUY SL {cur['sl']} hit at {live_price} ({time_str})",
+                    }
+                elif live_price >= cur["t2"]:
+                    cur["status"] = "T2 HIT"
+                    cur["hit_time"] = time_str
+                    cur["hit_price"] = round(live_price, 2)
+                    vault["latest_alert"] = {
+                        "id": f"t2_{cur['uid']}_{sort_ts}",
+                        "title": f"TARGET 2 HIT: {asset_name} ({tf_label})",
+                        "body": f"BUY T2 {cur['t2']} achieved at {live_price} ({time_str})",
+                    }
+                elif live_price >= cur["t1"] and cur["status"] == "LIVE":
+                    cur["status"] = "T1 HIT"
+                    cur["hit_time"] = time_str
+                    cur["hit_price"] = round(live_price, 2)
+                    vault["latest_alert"] = {
+                        "id": f"t1_{cur['uid']}_{sort_ts}",
+                        "title": f"TARGET 1 HIT: {asset_name} ({tf_label})",
+                        "body": f"BUY T1 {cur['t1']} achieved at {live_price} ({time_str})",
+                    }
+            else:
+                if live_price >= cur["sl"] and cur["status"] == "LIVE":
+                    cur["status"] = "SL HIT"
+                    cur["hit_time"] = time_str
+                    cur["hit_price"] = round(live_price, 2)
+                    vault["latest_alert"] = {
+                        "id": f"sl_{cur['uid']}_{sort_ts}",
+                        "title": f"SL HIT: {asset_name} ({tf_label})",
+                        "body": f"SELL SL {cur['sl']} hit at {live_price} ({time_str})",
+                    }
+                elif live_price <= cur["t2"]:
+                    cur["status"] = "T2 HIT"
+                    cur["hit_time"] = time_str
+                    cur["hit_price"] = round(live_price, 2)
+                    vault["latest_alert"] = {
+                        "id": f"t2_{cur['uid']}_{sort_ts}",
+                        "title": f"TARGET 2 HIT: {asset_name} ({tf_label})",
+                        "body": f"SELL T2 {cur['t2']} achieved at {live_price} ({time_str})",
+                    }
+                elif live_price <= cur["t1"] and cur["status"] == "LIVE":
+                    cur["status"] = "T1 HIT"
+                    cur["hit_time"] = time_str
+                    cur["hit_price"] = round(live_price, 2)
+                    vault["latest_alert"] = {
+                        "id": f"t1_{cur['uid']}_{sort_ts}",
+                        "title": f"TARGET 1 HIT: {asset_name} ({tf_label})",
+                        "body": f"SELL T1 {cur['t1']} achieved at {live_price} ({time_str})",
+                    }
 
-    # Scan 24/7 CoinDCX Crypto (Spot BUY Setups)
-    crypto_setups = {}
+        # 2. Register new Heikin-Ashi Breakout signal if none active or previous closed
+        if sig and sig.get("active"):
+            uid = f"{asset_id}_{tf_label}_{sig['side']}_{sig['setup_ts']}"
+            already_logged = any(item["uid"] == uid for item in vault["weekly_ledger"])
+            can_open = (cur is None) or (cur["status"] in ("T2 HIT", "SL HIT"))
 
-    def _scan_crypto_detail(c_obj):
-        cid = c_obj["id"]
-        tf_res = {}
-        spot_p = 0.0
-        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
-            futs = {lbl: ex.submit(fetch_candles_cached, c_obj["yf"], iv, rng) for lbl, iv, rng in TIMEFRAMES[1:]}
-            for lbl, fut in futs.items():
-                sp, _, candles = fut.result()
-                if sp > 0:
-                    spot_p = sp
-                tf_res[lbl] = analyze_tf_tuned(candles)
+            if can_open and not already_logged:
+                new_trade = {
+                    "uid": uid,
+                    "sort_ts": sort_ts,
+                    "asset_id": asset_id,
+                    "asset_name": asset_name,
+                    "asset_type": asset_type,
+                    "tf": tf_label,
+                    "side": sig["side"],
+                    "strike": sig["strike"],
+                    "entry": sig["entry"],
+                    "t1": sig["t1"],
+                    "t2": sig["t2"],
+                    "sl": sig["sl"],
+                    "support": sig["near_sup"],
+                    "resistance": sig["near_res"],
+                    "desc": sig["desc"],
+                    "signal_time": time_str,
+                    "status": "LIVE",
+                    "hit_time": "Active — Monitoring",
+                    "hit_price": "-",
+                }
+                vault["active_tf_trades"][tkey] = new_trade
+                vault["weekly_ledger"].insert(0, new_trade)
+                vault["latest_alert"] = {
+                    "id": f"new_{uid}",
+                    "title": f"NEW {sig['side']} SIGNAL: {asset_name} ({tf_label})",
+                    "body": f"Entry {sig['entry']} | T1 {sig['t1']} | T2 {sig['t2']} | SL {sig['sl']} ({time_str})",
+                }
 
-        bull_tfs = [lbl for lbl in ("5m", "15m", "30m", "1D") if tf_res.get(lbl) and tf_res[lbl]["bias"] == "BULL"]
 
-        side = None
-        aligned = []
-        if len(bull_tfs) >= 2:
-            side = "BUY"
-            aligned = bull_tfs
+def run_scanner_cycle(vault, selected_index_id):
+    # 1. Fetch instant spots for Indices
+    nse_spots = fetch_nse_direct_ltp()
+    bse_ltp, bse_prev = fetch_bse_sensex_ltp()
 
-        ref = tf_res.get("5m") or tf_res.get("15m")
-        atr = ref["atr"] if ref else max(0.05, spot_p * 0.006)
-        return cid, {
-            "id": cid,
-            "name": c_obj["name"],
-            "price": spot_p,
-            "tf_res": tf_res,
-            "side": side,
-            "aligned": aligned,
-            "atr": atr,
-        }
+    with vault["lock"]:
+        if "NIFTY" in nse_spots:
+            vault["last_spots"]["NIFTY"] = nse_spots["NIFTY"]
+        if "BANKNIFTY" in nse_spots:
+            vault["last_spots"]["BANKNIFTY"] = nse_spots["BANKNIFTY"]
+        if bse_ltp > 0:
+            vault["last_spots"]["SENSEX"] = (bse_ltp, bse_prev)
+
+    # 2. Scan all 6 Timeframes (1m, 5m, 15m, 30m, 1h, 1D) for the active Index
+    active_idx = next(a for a in FNO_ASSETS if a["id"] == selected_index_id)
+    idx_tf_results = {}
+
+    def scan_idx_tf(tf_tuple):
+        tf_label, yf_int, yf_rng = tf_tuple
+        df, ltp, prev = fetch_yahoo_candles(active_idx["yf"], yf_int, yf_rng)
+        if df is not None:
+            sig = evaluate_ha_strategy(df, tf_label, step=active_idx["step"])
+            return tf_label, sig, ltp, prev
+        return tf_label, None, 0.0, 0.0
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
-        for cid, cdata in ex.map(_scan_crypto_detail, CRYPTO_ASSETS):
-            crypto_setups[cid] = cdata
+        for tf_label, sig, ltp, prev in ex.map(scan_idx_tf, TIMEFRAMES):
+            idx_tf_results[tf_label] = sig
+            if ltp > 0:
+                with vault["lock"]:
+                    if active_idx["id"] not in vault["last_spots"]:
+                        vault["last_spots"][active_idx["id"]] = (ltp, prev)
+                live_px = vault["last_spots"].get(active_idx["id"], (ltp, prev))[0]
+                update_trade_lifecycle(vault, active_idx["id"], active_idx["name"], "INDEX F&O", tf_label, sig, live_px)
 
-    return index_out, stock_setups, stock_prices, crypto_setups
+    # 3. Scan Nifty 50 Top Stocks across Intraday & Swing timeframes (5m, 15m, 1h, 1D)
+    stock_scan_tfs = [("5m", "5m", "5d"), ("15m", "15m", "5d"), ("1h", "60m", "1mo"), ("1D", "1d", "6mo")]
 
+    def scan_single_stock(sym):
+        clean_name = sym.replace(".NS", "")
+        hits = []
+        for tf_label, yf_int, yf_rng in stock_scan_tfs:
+            df, ltp, _ = fetch_yahoo_candles(sym, yf_int, yf_rng)
+            if df is not None and ltp > 0:
+                sig = evaluate_ha_strategy(df, tf_label, step=None)
+                update_trade_lifecycle(vault, clean_name, clean_name, "NSE STOCK", tf_label, sig, ltp)
+                if sig and sig.get("active"):
+                    hits.append((clean_name, tf_label, sig))
+        return hits
 
-# ==========================================
-# PRO TRADE ENGINE + INBUILT ALERT DISPATCHER
-# ==========================================
-def _trigger_notification(vault, event_type, tr):
-    alert_id = f"{tr['uid']}_{event_type}"
-    tf_lbl = tr.get("tf", "5m")
-    cat = tr.get("category", "INDEX")
-    if event_type == "NEW":
-        title = f"🚀 NEW {cat} SETUP [{tf_lbl}]: {tr['title']}"
-        body = f"Entry: ₹{tr['entry']:,.2f} | T1: ₹{tr['t1']:,.2f} | T2: ₹{tr['t2']:,.2f} | SL: ₹{tr['sl']:,.2f}"
-    elif event_type in ("T1 HIT", "T2 HIT"):
-        title = f"🟢 {event_type} [{tf_lbl}]: {tr['title']}"
-        body = f"Hit @ ₹{tr['hit_price']:,.2f} ({tr['hit_time']}) | Entry was ₹{tr['entry']:,.2f}"
-    else:
-        title = f"🔴 SL HIT [{tf_lbl}]: {tr['title']}"
-        body = f"SL Hit @ ₹{tr['hit_price']:,.2f} ({tr['hit_time']}) | Entry was ₹{tr['entry']:,.2f}"
+    # Scan top 25 high-liquidity Nifty 50 stocks per cycle smoothly without rate limits
+    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
+        for _ in ex.map(scan_single_stock, NIFTY_50_STOCKS[:25]):
+            pass
 
-    vault["latest_alert"] = {"id": alert_id, "title": title, "body": body}
-
-
-def _process_single_trade_hit(vault, cur, live_price, sync_ts):
-    side = cur["side"]
-    changed = False
-    if side == "BUY":
-        if cur["status"] == "LIVE" and live_price >= cur["t1"]:
-            cur["status"] = "T1 HIT"
-            cur["hit_time"] = sync_ts
-            cur["hit_price"] = round(live_price, 2)
-            cur["sl"] = cur["entry"]
-            cur["trailed"] = True
-            _trigger_notification(vault, "T1 HIT", cur)
-            changed = True
-        if live_price >= cur["t2"]:
-            cur["status"] = "T2 HIT"
-            cur["hit_time"] = sync_ts
-            cur["hit_price"] = round(live_price, 2)
-            _trigger_notification(vault, "T2 HIT", cur)
-            changed = True
-        elif live_price <= cur["sl"]:
-            if cur["status"] == "T1 HIT":
-                cur["status"] = "T1 HIT"
-            else:
-                cur["status"] = "SL HIT"
-                cur["hit_time"] = sync_ts
-                cur["hit_price"] = round(live_price, 2)
-                _trigger_notification(vault, "SL HIT", cur)
-            changed = True
-    else:
-        if cur["status"] == "LIVE" and live_price <= cur["t1"]:
-            cur["status"] = "T1 HIT"
-            cur["hit_time"] = sync_ts
-            cur["hit_price"] = round(live_price, 2)
-            cur["sl"] = cur["entry"]
-            cur["trailed"] = True
-            _trigger_notification(vault, "T1 HIT", cur)
-            changed = True
-        if live_price <= cur["t2"]:
-            cur["status"] = "T2 HIT"
-            cur["hit_time"] = sync_ts
-            cur["hit_price"] = round(live_price, 2)
-            _trigger_notification(vault, "T2 HIT", cur)
-            changed = True
-        elif live_price >= cur["sl"]:
-            if cur["status"] == "T1 HIT":
-                cur["status"] = "T1 HIT"
-            else:
-                cur["status"] = "SL HIT"
-                cur["hit_time"] = sync_ts
-                cur["hit_price"] = round(live_price, 2)
-                _trigger_notification(vault, "SL HIT", cur)
-            changed = True
-    return changed
-
-
-def evaluate_all_trades(vault, spots, index_setups, stock_setups, stock_prices, crypto_setups, cdx_prices, sync_ts):
-    dirty = False
-    prime_window = is_prime_entry_window()
-
-    with vault["lock"]:
-        # A. F&O Indices (BUY & SELL)
-        for asset in FNO_ASSETS:
-            aid = asset["id"]
-            if aid not in spots:
-                continue
-            spot = spots[aid][0]
-            setup = index_setups.get(aid, {})
-            tf_res = setup.get("tf_res", {})
-            bull_c = setup.get("bull_c", 0)
-            bear_c = setup.get("bear_c", 0)
-            tot_s = setup.get("tot_s", 1)
-            min_stocks = max(2, int(tot_s * 0.20))
-            aligned_tfs = setup.get("aligned", [])
-            master_side = setup.get("side")
-
-            for lbl, _, _ in TIMEFRAMES:
-                tkey = f"IDX_{aid}_{lbl}"
-                cur = vault["active_tf_trades"].get(tkey)
-
-                if cur and cur["status"] in ("LIVE", "T1 HIT"):
-                    if _process_single_trade_hit(vault, cur, spot, sync_ts):
-                        vault["outer_status"][aid] = cur
-                        dirty = True
-
-                can_open = (cur is None) or (cur["status"] in ("T2 HIT", "SL HIT"))
-                tf_info = tf_res.get(lbl) or {}
-                tf_bias = tf_info.get("bias", "NEUT")
-
-                tf_side = None
-                if prime_window:
-                    if master_side == "BUY" and tf_bias == "BULL" and lbl in aligned_tfs and bull_c >= min_stocks and bull_c > bear_c:
-                        tf_side = "BUY"
-                    elif master_side == "SELL" and tf_bias == "BEAR" and lbl in aligned_tfs and bear_c >= min_stocks and bear_c > bull_c:
-                        tf_side = "SELL"
-
-                if can_open and tf_side in ("BUY", "SELL"):
-                    raw_atr = tf_info.get("atr") or setup.get("atr", 30.0)
-                    atr = max(raw_atr, asset["step"] * 0.30)
-                    mult = TF_RISK_PARAMS.get(lbl, {"t1": 1.25, "t2": 2.15, "sl": 1.15})
-                    strike = int(round(spot / asset["step"]) * asset["step"])
-                    title_txt = f"BUY {aid} {strike} {'CE' if tf_side == 'BUY' else 'PE'}"
-
-                    if tf_side == "BUY":
-                        t1 = round(spot + atr * mult["t1"], 2)
-                        t2 = round(spot + atr * mult["t2"], 2)
-                        sl = round(spot - atr * mult["sl"], 2)
-                    else:
-                        t1 = round(spot - atr * mult["t1"], 2)
-                        t2 = round(spot - atr * mult["t2"], 2)
-                        sl = round(spot + atr * mult["sl"], 2)
-
-                    uid = f"{int(time.time() * 1000)}_IDX_{aid}_{lbl}"
-                    new_tr = {
-                        "uid": uid,
-                        "category": "INDEX",
-                        "aid": aid,
-                        "name": asset["name"],
-                        "tf": lbl,
-                        "side": tf_side,
-                        "title": title_txt,
-                        "entry": round(spot, 2),
-                        "t1": t1,
-                        "t2": t2,
-                        "sl": sl,
-                        "trailed": False,
-                        "entry_time": sync_ts,
-                        "status": "LIVE",
-                        "hit_time": "",
-                        "hit_price": 0.0,
-                    }
-                    vault["active_tf_trades"][tkey] = new_tr
-                    vault["daily_ledger"].insert(0, new_tr)
-                    _trigger_notification(vault, "NEW", new_tr)
-                    dirty = True
-
-        # B. NSE Stocks (BUY & SELL)
-        for tkey, cur in list(vault["active_tf_trades"].items()):
-            if cur.get("category") == "STOCK" and cur["status"] in ("LIVE", "T1 HIT"):
-                sym_ns = f"{cur['aid']}.NS"
-                st_price = stock_prices.get(sym_ns, 0.0)
-                if st_price > 0 and _process_single_trade_hit(vault, cur, st_price, sync_ts):
-                    dirty = True
-
-        for cname, sdata in stock_setups.items():
-            st_price = sdata.get("price", 0.0)
-            if st_price <= 0:
-                continue
-            master_side = sdata.get("side")
-            aligned_tfs = sdata.get("aligned", [])
-            tf_res = sdata.get("tf_res", {})
-
-            for lbl in ("5m", "15m", "30m", "1D"):
-                tkey = f"STK_{cname}_{lbl}"
-                cur = vault["active_tf_trades"].get(tkey)
-                can_open = (cur is None) or (cur["status"] in ("T2 HIT", "SL HIT"))
-                tf_info = tf_res.get(lbl) or {}
-                tf_bias = tf_info.get("bias", "NEUT")
-
-                tf_side = None
-                if prime_window:
-                    if master_side == "BUY" and tf_bias == "BULL" and lbl in aligned_tfs:
-                        tf_side = "BUY"
-                    elif master_side == "SELL" and tf_bias == "BEAR" and lbl in aligned_tfs:
-                        tf_side = "SELL"
-
-                if can_open and tf_side in ("BUY", "SELL"):
-                    raw_atr = tf_info.get("atr") or sdata.get("atr", max(1.5, st_price * 0.005))
-                    atr = max(raw_atr, st_price * 0.0025)
-                    mult = TF_RISK_PARAMS.get(lbl, {"t1": 1.25, "t2": 2.15, "sl": 1.15})
-                    title_txt = f"{tf_side} {cname} (NSE EQ)"
-
-                    if tf_side == "BUY":
-                        t1 = round(st_price + atr * mult["t1"], 2)
-                        t2 = round(st_price + atr * mult["t2"], 2)
-                        sl = round(st_price - atr * mult["sl"], 2)
-                    else:
-                        t1 = round(st_price - atr * mult["t1"], 2)
-                        t2 = round(st_price - atr * mult["t2"], 2)
-                        sl = round(st_price + atr * mult["sl"], 2)
-
-                    uid = f"{int(time.time() * 1000)}_STK_{cname}_{lbl}"
-                    new_tr = {
-                        "uid": uid,
-                        "category": "STOCK",
-                        "aid": cname,
-                        "name": cname,
-                        "tf": lbl,
-                        "side": tf_side,
-                        "title": title_txt,
-                        "entry": round(st_price, 2),
-                        "t1": t1,
-                        "t2": t2,
-                        "sl": sl,
-                        "trailed": False,
-                        "entry_time": sync_ts,
-                        "status": "LIVE",
-                        "hit_time": "",
-                        "hit_price": 0.0,
-                    }
-                    vault["active_tf_trades"][tkey] = new_tr
-                    vault["daily_ledger"].insert(0, new_tr)
-                    _trigger_notification(vault, "NEW", new_tr)
-                    dirty = True
-
-        # C. 24/7 CoinDCX Crypto (Spot BUY Setups)
-        for tkey, cur in list(vault["active_tf_trades"].items()):
-            if cur.get("category") == "CRYPTO" and cur["status"] in ("LIVE", "T1 HIT"):
-                cid = cur["aid"]
-                c_price = cdx_prices.get(cid, (0.0, 0.0))[0]
-                if c_price <= 0:
-                    c_price = crypto_setups.get(cid, {}).get("price", 0.0)
-                if c_price > 0 and _process_single_trade_hit(vault, cur, c_price, sync_ts):
-                    dirty = True
-
-        for cid, cdata in crypto_setups.items():
-            c_price = cdx_prices.get(cid, (0.0, 0.0))[0] or cdata.get("price", 0.0)
-            if c_price <= 0:
-                continue
-            master_side = cdata.get("side")
-            aligned_tfs = cdata.get("aligned", [])
-            tf_res = cdata.get("tf_res", {})
-
-            for lbl in ("5m", "15m", "30m", "1D"):
-                tkey = f"CRY_{cid}_{lbl}"
-                cur = vault["active_tf_trades"].get(tkey)
-                can_open = (cur is None) or (cur["status"] in ("T2 HIT", "SL HIT"))
-                tf_info = tf_res.get(lbl) or {}
-                tf_bias = tf_info.get("bias", "NEUT")
-
-                if can_open and master_side == "BUY" and tf_bias == "BULL" and lbl in aligned_tfs:
-                    raw_atr = tf_info.get("atr") or cdata.get("atr", max(0.05, c_price * 0.006))
-                    atr = max(raw_atr, c_price * 0.003)
-                    mult = TF_RISK_PARAMS.get(lbl, {"t1": 1.25, "t2": 2.15, "sl": 1.15})
-                    title_txt = f"BUY {cid}/INR (CoinDCX)"
-
-                    t1 = round(c_price + atr * mult["t1"], 2)
-                    t2 = round(c_price + atr * mult["t2"], 2)
-                    sl = round(c_price - atr * mult["sl"], 2)
-
-                    uid = f"{int(time.time() * 1000)}_CRY_{cid}_{lbl}"
-                    new_tr = {
-                        "uid": uid,
-                        "category": "CRYPTO",
-                        "aid": cid,
-                        "name": cdata["name"],
-                        "tf": lbl,
-                        "side": "BUY",
-                        "title": title_txt,
-                        "entry": round(c_price, 2),
-                        "t1": t1,
-                        "t2": t2,
-                        "sl": sl,
-                        "trailed": False,
-                        "entry_time": sync_ts,
-                        "status": "LIVE",
-                        "hit_time": "",
-                        "hit_price": 0.0,
-                    }
-                    vault["active_tf_trades"][tkey] = new_tr
-                    vault["daily_ledger"].insert(0, new_tr)
-                    _trigger_notification(vault, "NEW", new_tr)
-                    dirty = True
-
-    if dirty:
-        save_daily_vault(vault)
+    save_weekly_vault(vault)
+    return idx_tf_results
 
 
 # ==========================================
-# MAIN APP RENDERER
+# MAIN UI & LIVE FRAGMENT
 # ==========================================
-if "log_filter" not in st.session_state:
-    st.session_state.log_filter = "ALL"
+vault, week_key = load_weekly_vault()
+
+if "selected_idx" not in st.session_state:
+    st.session_state.selected_idx = "NIFTY"
+if "view_tab" not in st.session_state:
+    st.session_state.view_tab = "SCANNER"
 
 
-@st.fragment(run_every=2)
-def render_live_dashboard():
-    vault, today_str = load_daily_vault()
+@st.fragment(run_every=8)
+def live_dashboard():
     mkt_open, mkt_msg = is_indian_market_open()
-    spots, cdx_prices, sync_ts = get_synchronized_spots(vault)
-    index_setups, stock_setups, stock_prices, crypto_setups = scan_all_markets_cached()
-    evaluate_all_trades(vault, spots, index_setups, stock_setups, stock_prices, crypto_setups, cdx_prices, sync_ts)
+    now_str = get_ist_now().strftime("%d %b %Y | %I:%M:%S %p IST")
 
-    render_browser_vault_and_notifier(vault, today_str)
+    idx_tf_results = run_scanner_cycle(vault, st.session_state.selected_idx)
+    render_browser_vault_and_notifier(vault, week_key)
 
-    # Top Bar: Indices + CoinDCX BTC/ETH/SOL Live Strip
-    idx_parts = []
-    for a in FNO_ASSETS:
-        aid = a["id"]
-        sp, pr, _, _ = spots.get(aid, (0.0, 0.0, "", sync_ts))
-        diff = sp - pr
-        pct = (diff / pr * 100) if pr > 0 else 0.0
-        col = "#10b981" if diff >= 0 else "#f43f5e"
-        sign = "+" if diff >= 0 else ""
-        idx_parts.append(
-            f'<div class="qp-idx-box">'
-            f'<span style="font-weight:800;font-size:12px;color:#94a3b8;">{a["name"]}</span>'
-            f'<span class="qp-mono" style="font-weight:900;font-size:13px;color:#f8fafc;">₹{sp:,.2f}</span>'
-            f'<span class="qp-mono" style="font-size:11px;font-weight:700;color:{col};">({sign}{pct:.2f}%)</span>'
-            f'</div>'
-        )
-    for cid in ("BTC", "ETH", "SOL"):
-        if cid in cdx_prices:
-            csp, cpr = cdx_prices[cid]
-            cdiff = csp - cpr
-            cpct = (cdiff / cpr * 100) if cpr > 0 else 0.0
-            ccol = "#10b981" if cdiff >= 0 else "#f43f5e"
-            csign = "+" if cdiff >= 0 else ""
-            idx_parts.append(
-                f'<div class="qp-idx-box" style="border-color:rgba(245,158,11,0.4);">'
-                f'<span style="font-weight:800;font-size:12px;color:#fcd34d;">{cid}</span>'
-                f'<span class="qp-mono" style="font-weight:900;font-size:13px;color:#f8fafc;">₹{csp:,.2f}</span>'
-                f'<span class="qp-mono" style="font-size:11px;font-weight:700;color:{ccol};">({csign}{cpct:.2f}%)</span>'
-                f'</div>'
-            )
-
-    idx_html = "".join(idx_parts)
-    mkt_col = "#10b981" if mkt_open else "#f59e0b"
-
-    topbar_html = (
-        f'<div class="qp-topbar">'
-        f'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">'
-        f'<span class="live-dot"></span>'
-        f'<span style="font-weight:900;font-size:15px;letter-spacing:0.4px;color:#f8fafc;">QUANTPULSE PRO</span>'
-        f'<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:5px;background:#0f172a;border:1px solid #1e293b;color:{mkt_col};">{mkt_msg}</span>'
-        f'<span style="font-size:10px;font-weight:800;padding:2px 7px;border-radius:5px;background:rgba(16,185,129,0.18);border:1px solid #10b981;color:#6ee7b7;">🔔 AUTO ALERTS ON</span>'
-        f'</div>'
-        f'<div style="display:flex;flex-wrap:wrap;gap:6px;">{idx_html}</div>'
-        f'<div class="qp-mono" style="font-size:11px;color:#94a3b8;font-weight:700;">SYNC • {sync_ts} IST</div>'
-        f'</div>'
-    )
-    st.markdown(topbar_html, unsafe_allow_html=True)
-
-    # Top 3 Large Index Strips
-    for a in FNO_ASSETS:
-        aid = a["id"]
-        sp, pr, _, _ = spots.get(aid, (0.0, 0.0, "", sync_ts))
-        diff = sp - pr
-        pct = (diff / pr * 100) if pr > 0 else 0.0
-        col = "#10b981" if diff >= 0 else "#f43f5e"
-        sign = "+" if diff >= 0 else ""
-        st_data = index_setups.get(aid, {})
-        tf_res = st_data.get("tf_res", {})
-
-        pill_list = []
-        for lbl, _, _ in TIMEFRAMES:
-            b = (tf_res.get(lbl) or {}).get("bias", "NEUT")
-            if b == "BULL":
-                pill_list.append(f'<span class="qp-pill qp-bull">{lbl}▲</span>')
-            elif b == "BEAR":
-                pill_list.append(f'<span class="qp-pill qp-bear">{lbl}▼</span>')
-            else:
-                pill_list.append(f'<span class="qp-pill qp-neut">{lbl}•</span>')
-        pills = "".join(pill_list)
-
-        live_tfs = [
-            vault["active_tf_trades"][f"IDX_{aid}_{lbl}"]
-            for lbl, _, _ in TIMEFRAMES
-            if f"IDX_{aid}_{lbl}" in vault["active_tf_trades"]
-            and vault["active_tf_trades"][f"IDX_{aid}_{lbl}"]["status"] in ("LIVE", "T1 HIT")
-        ]
-        last_hit = vault["outer_status"].get(aid)
-
-        if live_tfs:
-            primary_tr = live_tfs[0]
-            mix_lbl = "+".join([x["tf"] for x in live_tfs])
-            any_t1 = any(x["status"] == "T1 HIT" for x in live_tfs)
-            cls = "qp-green" if any_t1 else ("qp-buy" if primary_tr["side"] == "BUY" else "qp-sell")
-            badge_bg = "#34d399" if any_t1 else "#f59e0b"
-            status_txt = f"T1 HIT ({primary_tr['tf']}) • SL AT COST" if any_t1 else "CONFIRMED LIVE"
-            sl_lbl = "SL (COST)" if primary_tr.get("trailed") else "SL"
-            body_html = (
-                f'<div style="font-weight:900;font-size:14px;color:#ffffff;margin:4px 0;">'
-                f'{primary_tr["title"]} <span style="color:#cbd5e1;font-size:12px;">({mix_lbl})</span>'
-                f'</div>'
-                f'<div class="qp-mono" style="font-size:12px;font-weight:800;color:#ffffff;">'
-                f'ENTRY: ₹{primary_tr["entry"]:,.2f} &nbsp;|&nbsp; '
-                f'<span style="color:#6ee7b7;">T1: ₹{primary_tr["t1"]:,.2f}</span> &nbsp;|&nbsp; '
-                f'<span style="color:#7dd3fc;">T2: ₹{primary_tr["t2"]:,.2f}</span> &nbsp;|&nbsp; '
-                f'<span style="color:#fda4af;">{sl_lbl}: ₹{primary_tr["sl"]:,.2f}</span>'
-                f'</div>'
-                f'<div style="margin-top:6px;">'
-                f'<span class="qp-mono" style="background:{badge_bg};color:#060913;font-weight:900;font-size:11px;padding:2px 9px;border-radius:4px;">'
-                f'{status_txt} • {primary_tr["entry_time"]}'
-                f'</span>'
-                f'</div>'
-            )
-        elif last_hit:
-            status = last_hit["status"]
-            is_t = status in ("T1 HIT", "T2 HIT")
-            cls = "qp-green" if is_t else "qp-red"
-            badge_bg = "#34d399" if is_t else "#f87171"
-            hit_info = f" • HIT @ ₹{last_hit['hit_price']:,.2f} ({last_hit['hit_time']})" if last_hit.get("hit_time") else ""
-            body_html = (
-                f'<div style="font-weight:900;font-size:14px;color:#ffffff;margin:4px 0;">'
-                f'{last_hit["title"]} <span style="color:#f8fafc;font-size:12px;">[{last_hit["tf"]}]</span>'
-                f'</div>'
-                f'<div class="qp-mono" style="font-size:12px;font-weight:800;color:#ffffff;">'
-                f'ENTRY: ₹{last_hit["entry"]:,.2f} &nbsp;|&nbsp; '
-                f'<span style="color:#6ee7b7;">T1: ₹{last_hit["t1"]:,.2f}</span> &nbsp;|&nbsp; '
-                f'<span style="color:#7dd3fc;">T2: ₹{last_hit["t2"]:,.2f}</span> &nbsp;|&nbsp; '
-                f'<span style="color:#fda4af;">SL: ₹{last_hit["sl"]:,.2f}</span>'
-                f'</div>'
-                f'<div style="margin-top:6px;">'
-                f'<span class="qp-mono" style="background:{badge_bg};color:#060913;font-weight:900;font-size:11px;padding:2px 9px;border-radius:4px;">'
-                f'{last_hit["tf"]} {status} • {last_hit["entry_time"]}{hit_info}'
-                f'</span>'
-                f'</div>'
-            )
-        else:
-            cls = "qp-wait"
-            body_html = (
-                f'<div style="font-size:12px;color:#94a3b8;margin:6px 0;">Scanning Indices + NSE Stocks + 24/7 CoinDCX Crypto for high-win-rate setups...</div>'
-                f'<div><span class="qp-mono" style="background:#334155;color:#e2e8f0;font-weight:800;font-size:11px;padding:2px 8px;border-radius:4px;">WAIT • {sync_ts}</span></div>'
-            )
-
-        strip_html = (
-            f'<div class="qp-strip {cls}">'
-            f'<div style="width:100%;">'
-            f'<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">'
-            f'<div>'
-            f'<span style="font-weight:900;font-size:15px;color:#ffffff;">{a["name"]}</span>'
-            f'<span class="qp-mono" style="font-weight:900;font-size:15px;color:#ffffff;margin-left:10px;">₹{sp:,.2f}</span>'
-            f'<span class="qp-mono" style="font-size:12px;font-weight:700;color:{col};margin-left:6px;">({sign}{diff:,.2f} / {sign}{pct:.2f}%)</span>'
-            f'</div>'
-            f'<div style="display:flex;align-items:center;gap:6px;">'
-            f'<div>{pills}</div>'
-            f'<span class="qp-mono" style="font-size:11px;background:rgba(15,23,42,0.75);border:1px solid rgba(255,255,255,0.2);padding:2px 7px;border-radius:4px;color:#f8fafc;">'
-            f'Stocks({st_data.get("tot_s", 0)}): {st_data.get("bull_c", 0)}▲ / {st_data.get("bear_c", 0)}▼'
-            f'</span>'
-            f'</div>'
-            f'</div>'
-            f'{body_html}'
-            f'</div>'
-            f'</div>'
-        )
-        st.markdown(strip_html, unsafe_allow_html=True)
-
-    # Full-Day Ledger Stats (6 Filter Tabs)
     with vault["lock"]:
-        ledger = list(vault["daily_ledger"])
+        spots = dict(vault["last_spots"])
+        active_trades = dict(vault["active_tf_trades"])
+        ledger = list(vault["weekly_ledger"])
 
-    total_setups = len(ledger)
-    targets_hit = [x for x in ledger if x.get("status") in ("T1 HIT", "T2 HIT")]
-    sl_hit = [x for x in ledger if x.get("status") == "SL HIT"]
-    live_running = [x for x in ledger if x.get("status") == "LIVE"]
-    stock_trades = [x for x in ledger if x.get("category") == "STOCK"]
-    crypto_trades = [x for x in ledger if x.get("category") == "CRYPTO"]
+    # TOP HEADER BAR
+    idx_boxes_html = ""
+    for item in FNO_ASSETS:
+        ltp, prev = spots.get(item["id"], (0.0, 0.0))
+        diff = ltp - prev if ltp and prev else 0.0
+        pct = (diff / prev * 100.0) if prev else 0.0
+        clr = "#34d399" if diff >= 0 else "#f87171"
+        sign = "+" if diff >= 0 else ""
+        idx_boxes_html += f"""
+        <div class="qp-idx-box">
+          <span style="font-size:11px;font-weight:800;color:#94a3b8;">{item['name']}</span>
+          <span class="qp-mono" style="font-size:14px;font-weight:900;color:#f8fafc;">{ltp:,.2f}</span>
+          <span class="qp-mono" style="font-size:11px;font-weight:800;color:{clr};">{sign}{diff:,.2f} ({sign}{pct:.2f}%)</span>
+        </div>
+        """
 
-    c1, c2, c3, c4, c5, c6 = st.columns(6)
+    st.markdown(f"""
+    <div class="qp-topbar">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span style="font-size:16px;font-weight:900;color:#38bdf8;">⚡ QUANTPULSE PRO</span>
+        <span class="qp-pill qp-neut">PURE HEIKIN-ASHI + S/R (NO INDICATORS)</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;">{idx_boxes_html}</div>
+      <div style="font-size:11px;font-weight:800;color:#cbd5e1;">
+        <span class="live-dot"></span>{mkt_msg} &nbsp;|&nbsp; <span class="qp-mono">{now_str}</span>
+      </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    # NAVIGATION BUTTONS (INDICES + WEEKLY LOGS)
+    c1, c2, c3, c4 = st.columns(4)
     with c1:
-        if st.button(f"📋 ALL: {total_setups}", type="primary" if st.session_state.log_filter == "ALL" else "secondary", use_container_width=True):
-            st.session_state.log_filter = "ALL"
+        if st.button("📈 NIFTY 50 (1m–1D)", type="primary" if st.session_state.view_tab == "SCANNER" and st.session_state.selected_idx == "NIFTY" else "secondary"):
+            st.session_state.selected_idx = "NIFTY"
+            st.session_state.view_tab = "SCANNER"
+            st.rerun()
     with c2:
-        if st.button(f"🟢 TARGETS: {len(targets_hit)}", type="primary" if st.session_state.log_filter == "TARGETS" else "secondary", use_container_width=True):
-            st.session_state.log_filter = "TARGETS"
+        if st.button("🏦 BANK NIFTY (1m–1D)", type="primary" if st.session_state.view_tab == "SCANNER" and st.session_state.selected_idx == "BANKNIFTY" else "secondary"):
+            st.session_state.selected_idx = "BANKNIFTY"
+            st.session_state.view_tab = "SCANNER"
+            st.rerun()
     with c3:
-        if st.button(f"🔴 SL HIT: {len(sl_hit)}", type="primary" if st.session_state.log_filter == "SL" else "secondary", use_container_width=True):
-            st.session_state.log_filter = "SL"
+        if st.button("📊 SENSEX (1m–1D)", type="primary" if st.session_state.view_tab == "SCANNER" and st.session_state.selected_idx == "SENSEX" else "secondary"):
+            st.session_state.selected_idx = "SENSEX"
+            st.session_state.view_tab = "SCANNER"
+            st.rerun()
     with c4:
-        if st.button(f"🔵 LIVE: {len(live_running)}", type="primary" if st.session_state.log_filter == "LIVE" else "secondary", use_container_width=True):
-            st.session_state.log_filter = "LIVE"
-    with c5:
-        if st.button(f"📈 STOCKS: {len(stock_trades)}", type="primary" if st.session_state.log_filter == "STOCKS" else "secondary", use_container_width=True):
-            st.session_state.log_filter = "STOCKS"
-    with c6:
-        if st.button(f"🪙 CRYPTO: {len(crypto_trades)}", type="primary" if st.session_state.log_filter == "CRYPTO" else "secondary", use_container_width=True):
-            st.session_state.log_filter = "CRYPTO"
+        t_hits = sum(1 for x in ledger if x["status"] in ("T1 HIT", "T2 HIT"))
+        sl_hits = sum(1 for x in ledger if x["status"] == "SL HIT")
+        if st.button(f"🗂️ 1-WEEK DATA LOG ({len(ledger)} | ✅{t_hits} ❌{sl_hits})", type="primary" if st.session_state.view_tab == "WEEKLY_LOG" else "secondary"):
+            st.session_state.view_tab = "WEEKLY_LOG"
+            st.rerun()
 
-    flt = st.session_state.log_filter
-    if flt == "TARGETS":
-        shown = targets_hit
-        title = f"🟢 TARGETS HIT RECORD TODAY ({today_str}) — {len(shown)} INDIVIDUAL TF TRADES"
-    elif flt == "SL":
-        shown = sl_hit
-        title = f"🔴 STOP-LOSS HIT RECORD TODAY ({today_str}) — {len(shown)} INDIVIDUAL TF TRADES"
-    elif flt == "LIVE":
-        shown = live_running
-        title = f"🔵 LIVE RUNNING TRADES ({today_str}) — {len(shown)} INDIVIDUAL TF TRADES"
-    elif flt == "STOCKS":
-        shown = stock_trades
-        title = f"📈 NSE STOCKS CONFIRMED SETUPS ({today_str}) — {len(shown)} TRADES"
-    elif flt == "CRYPTO":
-        shown = crypto_trades
-        title = f"🪙 COINDCX CRYPTO 24/7 SETUPS ({today_str}) — {len(shown)} TRADES"
+    # ==========================================
+    # VIEW 1: LIVE HEIKIN-ASHI + S/R SCANNER
+    # ==========================================
+    if st.session_state.view_tab == "SCANNER":
+        sel_obj = next(a for a in FNO_ASSETS if a["id"] == st.session_state.selected_idx)
+        st.markdown(f"<div style='font-size:13px;font-weight:900;color:#38bdf8;margin:6px 0;'>🎯 {sel_obj['name']} — ALL TIMEFRAMES (1m, 5m, 15m, 30m, 1h, 1D) HEIKIN-ASHI BREAKOUT & S/R</div>", unsafe_allow_html=True)
+
+        for tf_label, _, _ in TIMEFRAMES:
+            tkey = f"{sel_obj['id']}_{tf_label}"
+            tr = active_trades.get(tkey)
+            sig = idx_tf_results.get(tf_label)
+
+            if tr:
+                st_cls = "qp-green" if tr["status"] in ("T1 HIT", "T2 HIT") else ("qp-red" if tr["status"] == "SL HIT" else ("qp-buy" if tr["side"] == "BUY" else "qp-sell"))
+                badge_cls = "qp-bull" if tr["side"] == "BUY" else "qp-bear"
+                st.markdown(f"""
+                <div class="qp-strip {st_cls}">
+                  <div>
+                    <span class="qp-tf-tag">{tf_label}</span>
+                    <span class="qp-pill {badge_cls}">{tr['side']} ({tr['strike']})</span>
+                    <span class="qp-pill qp-neut">STATUS: {tr['status']}</span>
+                    <span style="font-size:11px;color:#e2e8f0;margin-left:6px;">{tr['desc']}</span>
+                  </div>
+                  <div class="qp-mono" style="font-size:12px;font-weight:900;">
+                    ENTRY: <span style="color:#38bdf8;">{tr['entry']}</span> &nbsp;|&nbsp;
+                    T1: <span style="color:#34d399;">{tr['t1']}</span> &nbsp;|&nbsp;
+                    T2: <span style="color:#10b981;">{tr['t2']}</span> &nbsp;|&nbsp;
+                    SL: <span style="color:#f87171;">{tr['sl']}</span> &nbsp;|&nbsp;
+                    <span style="color:#fde047;">Sent: {tr['signal_time']}</span>
+                  </div>
+                </div>
+                """, unsafe_allow_html=True)
+            else:
+                sup_txt = sig["near_sup"] if sig else "-"
+                res_txt = sig["near_res"] if sig else "-"
+                ha_col = sig["ha_color"] if sig else "SCANNING"
+                st.markdown(f"""
+                <div class="qp-strip qp-wait">
+                  <div>
+                    <span class="qp-tf-tag">{tf_label}</span>
+                    <span class="qp-pill qp-neut">WAITING FOR HA PAUSE &amp; BREAKOUT CLOSE</span>
+                    <span style="font-size:11px;color:#94a3b8;margin-left:6px;">Current HA Candle: <b>{ha_col}</b> | Pure Support: <b>{sup_txt}</b> | Pure Resistance: <b>{res_txt}</b></span>
+                  </div>
+                  <div class="qp-mono" style="font-size:11px;color:#94a3b8;">
+                    Rule: ≥2 Same Color HA → Opposite Color Candle → Break &amp; Close High/Low
+                  </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        # ACTIVE NIFTY 50 STOCK SIGNALS SECTION
+        st.markdown("<div style='font-size:13px;font-weight:900;color:#f59e0b;margin:14px 0 6px 0;'>🔥 NIFTY 50 TOP STOCKS — LIVE HEIKIN-ASHI BREAKOUT ALERTS (UPSIDE &amp; DOWNSIDE)</div>", unsafe_allow_html=True)
+        stock_trades = [x for x in ledger if x["asset_type"] == "NSE STOCK"][:20]
+        if not stock_trades:
+            st.markdown("<div class='qp-strip qp-wait'><span style='font-size:12px;color:#94a3b8;'>Scanning Nifty 50 stocks across 5m, 15m, 1h &amp; 1D for ≥2 HA streak + opposite candle breakout close...</span></div>", unsafe_allow_html=True)
+        else:
+            for tr in stock_trades:
+                st_cls = "qp-green" if tr["status"] in ("T1 HIT", "T2 HIT") else ("qp-red" if tr["status"] == "SL HIT" else ("qp-buy" if tr["side"] == "BUY" else "qp-sell"))
+                badge_cls = "qp-bull" if tr["side"] == "BUY" else "qp-bear"
+                st.markdown(f"""
+                <div class="qp-strip {st_cls}">
+                  <div>
+                    <span class="qp-type-tag">{tr['asset_name']}</span>
+                    <span class="qp-tf-tag">{tr['tf']}</span>
+                    <span class="qp-pill {badge_cls}">{tr['side']}</span>
+                    <span class="qp-pill qp-neut">{tr['status']}</span>
+                    <span style="font-size:11px;color:#e2e8f0;margin-left:6px;">{tr['desc']}</span>
+                  </div>
+                  <div class="qp-mono" style="font-size:12px;font-weight:900;">
+                    ENTRY: <span style="color:#38bdf8;">{tr['entry']}</span> &nbsp;|&nbsp;
+                    T1: <span style="color:#34d399;">{tr['t1']}</span> &nbsp;|&nbsp;
+                    T2: <span style="color:#10b981;">{tr['t2']}</span> &nbsp;|&nbsp;
+                    SL: <span style="color:#f87171;">{tr['sl']}</span>
+                  </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+    # ==========================================
+    # VIEW 2: 7-DAY (1 WEEK) COMPLETE HISTORY LOG
+    # ==========================================
     else:
-        shown = ledger
-        title = f"📋 ALL TODAY'S SETUPS: INDICES + STOCKS + CRYPTO ({today_str}) — {len(shown)} TRADES"
-
-    st.markdown(f'<div style="font-weight:900;font-size:13px;color:#e2e8f0;margin:8px 0;">{title}</div>', unsafe_allow_html=True)
-
-    if not shown:
-        st.markdown('<div class="qp-log-card" style="color:#64748b;font-size:12px;">Abhi tak koi setup trigger nahi hua — jaise hi Index, NSE Stock ya CoinDCX Crypto mein saare criteria match honge, aapko turant notification aur yahan alag box milega.</div>', unsafe_allow_html=True)
-    else:
-        for item in shown:
-            st_lbl = item["status"]
-            tf_single = item.get("tf", "5m")
-            cat_lbl = item.get("category", "INDEX")
-            cat_cls = "qp-crypto-tag" if cat_lbl == "CRYPTO" else "qp-type-tag"
-            is_t = st_lbl in ("T1 HIT", "T2 HIT")
-            is_s = st_lbl == "SL HIT"
-            card_cls = "qp-green" if is_t else ("qp-red" if is_s else ("qp-buy" if item["side"] == "BUY" else "qp-sell"))
-            badge_bg = "#34d399" if is_t else ("#f87171" if is_s else "#38bdf8")
-            hit_txt = f"Hit @ ₹{item['hit_price']:,.2f} ({item['hit_time']})" if item.get("hit_time") else "Running Live"
-            sl_tag = "SL (COST)" if item.get("trailed") else f"SL ({tf_single})"
-
-            card_html = (
-                f'<div class="qp-log-card {card_cls}">'
-                f'<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">'
-                f'<div>'
-                f'<span class="{cat_cls} qp-mono">{cat_lbl}</span>'
-                f'<span class="qp-tf-tag qp-mono">{tf_single}</span>'
-                f'<span style="font-weight:900;font-size:13px;color:#ffffff;">{item["title"]}</span>'
-                f'</div>'
-                f'<span class="qp-mono" style="background:{badge_bg};color:#060913;font-weight:900;font-size:11px;padding:2px 8px;border-radius:4px;">{tf_single} {st_lbl} • {hit_txt}</span>'
-                f'</div>'
-                f'<div class="qp-log-grid qp-mono" style="color:#ffffff;">'
-                f'<div>Entry: <b>₹{item["entry"]:,.2f}</b> ({item["entry_time"]})</div>'
-                f'<div style="color:#6ee7b7;">T1 ({tf_single}): <b>₹{item["t1"]:,.2f}</b></div>'
-                f'<div style="color:#7dd3fc;">T2 ({tf_single}): <b>₹{item["t2"]:,.2f}</b></div>'
-                f'<div style="color:#fda4af;">{sl_tag}: <b>₹{item["sl"]:,.2f}</b></div>'
-                f'</div>'
-                f'</div>'
-            )
-            st.markdown(card_html, unsafe_allow_html=True)
+        st.markdown(f"<div style='font-size:14px;font-weight:900;color:#38bdf8;margin:8px 0;'>🗂️ 1-WEEK COMPLETE TRADE &amp; MESSAGE LEDGER (WEEK: {week_key}) — PERSISTS ACROSS REFRESHES</div>", unsafe_allow_html=True)
+        if not ledger:
+            st.info("No Heikin-Ashi breakout signals recorded yet for this week. Signals will auto-save here for 7 days.")
+        else:
+            for item in ledger:
+                card_cls = "qp-green" if item["status"] in ("T1 HIT", "T2 HIT") else ("qp-red" if item["status"] == "SL HIT" else "qp-log-card")
+                side_cls = "qp-bull" if item["side"] == "BUY" else "qp-bear"
+                st.markdown(f"""
+                <div class="qp-log-card {card_cls}">
+                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;">
+                    <div>
+                      <span class="qp-type-tag">{item['asset_type']}</span>
+                      <span style="font-size:14px;font-weight:900;color:#ffffff;margin-right:6px;">{item['asset_name']}</span>
+                      <span class="qp-tf-tag">{item['tf']}</span>
+                      <span class="qp-pill {side_cls}">{item['side']} ({item['strike']})</span>
+                      <span class="qp-pill qp-neut">{item['status']}</span>
+                    </div>
+                    <div class="qp-mono" style="font-size:11px;font-weight:800;color:#fde047;">
+                      📩 Message Sent: {item['signal_time']} &nbsp;|&nbsp; ⏱️ Outcome Time: {item['hit_time']}
+                    </div>
+                  </div>
+                  <div style="font-size:11px;color:#e2e8f0;margin-top:5px;">{item['desc']}</div>
+                  <div class="qp-log-grid qp-mono">
+                    <div><b>Entry:</b> {item['entry']}</div>
+                    <div><b>Target 1 (S/R):</b> {item['t1']}</div>
+                    <div><b>Target 2:</b> {item['t2']}</div>
+                    <div><b>Stop Loss:</b> {item['sl']}</div>
+                    <div><b>Support / Res:</b> {item['support']} / {item['resistance']}</div>
+                    <div><b>Hit Price:</b> {item['hit_price']}</div>
+                  </div>
+                </div>
+                """, unsafe_allow_html=True)
 
 
-render_live_dashboard()
+live_dashboard()
