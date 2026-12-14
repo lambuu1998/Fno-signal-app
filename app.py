@@ -281,8 +281,8 @@ def render_browser_vault_and_notifier(vault, week_key):
         }} catch(e) {{}}
 
         const alertId = "{alert_id}";
-        if (alertId && localStorage.getItem("qp_ha_alert_v3") !== alertId) {{
-          localStorage.setItem("qp_ha_alert_v3", alertId);
+        if (alertId && localStorage.getItem("qp_ha_alert_v4") !== alertId) {{
+          localStorage.setItem("qp_ha_alert_v4", alertId);
           try {{
             if ("Notification" in window && Notification.permission === "granted") {{
               new Notification("{alert_title}", {{ body: "{alert_body}", requireInteraction: true }});
@@ -372,7 +372,7 @@ def fetch_yahoo_candles(symbol, interval, range_str):
             c = quote["close"][i]
             if o is not None and h is not None and l is not None and c is not None:
                 rows.append({"ts": timestamps[i], "open": float(o), "high": float(h), "low": float(l), "close": float(c)})
-        if len(rows) < 12:
+        if len(rows) < 10:
             return None, 0.0, 0.0
         df = pd.DataFrame(rows)
         ltp = float(meta.get("regularMarketPrice") or df["close"].iloc[-1])
@@ -430,13 +430,13 @@ def find_pure_sr_levels(df, current_price):
     return round(near_sup, 2), round(far_sup, 2), round(near_res, 2), round(far_res, 2)
 
 
-def evaluate_ha_pro_strategy(df, step=None):
-    if df is None or len(df) < 12:
+def evaluate_ha_pro_strategy(df, step=None, is_index=False):
+    if df is None or len(df) < 10:
         return None
 
     ha = compute_heikin_ashi(df)
     finished = ha.iloc[:-1].reset_index(drop=True)
-    if len(finished) < 8:
+    if len(finished) < 6:
         return None
 
     b_candle = finished.iloc[-1]
@@ -451,8 +451,12 @@ def evaluate_ha_pro_strategy(df, step=None):
     if b_body <= 0:
         return None
 
+    # Indices have slightly larger natural wicks than individual stocks
+    wick_limit = 0.45 if is_index else 0.25
+    body_ratio = 0.65 if is_index else 0.85
+
     matched = None
-    for idx in range(len(finished) - 2, max(1, len(finished) - 5), -1):
+    for idx in range(len(finished) - 2, max(1, len(finished) - 6), -1):
         opp = finished.iloc[idx]
         opp_color = opp["color"]
         opp_high = float(opp["ha_high"])
@@ -473,7 +477,7 @@ def evaluate_ha_pro_strategy(df, step=None):
         if streak_count >= 2:
             if b_color == "GREEN" and b_close > opp_high and real_entry > opp_high:
                 lower_wick = min(b_open, b_close) - b_low
-                if lower_wick <= (b_body * 0.22) and b_body >= (opp_body * 0.85):
+                if lower_wick <= (b_body * wick_limit) and b_body >= (opp_body * body_ratio):
                     matched = {
                         "side": "BUY",
                         "opp_high": round(opp_high, 2),
@@ -483,7 +487,7 @@ def evaluate_ha_pro_strategy(df, step=None):
                     break
             elif b_color == "RED" and b_close < opp_low and real_entry < opp_low:
                 upper_wick = b_high - max(b_open, b_close)
-                if upper_wick <= (b_body * 0.22) and b_body >= (opp_body * 0.85):
+                if upper_wick <= (b_body * wick_limit) and b_body >= (opp_body * body_ratio):
                     matched = {
                         "side": "SELL",
                         "opp_high": round(opp_high, 2),
@@ -500,27 +504,29 @@ def evaluate_ha_pro_strategy(df, step=None):
     side = matched["side"]
     opp_high = matched["opp_high"]
     opp_low = matched["opp_low"]
-    candle_span = max(opp_high - opp_low, real_entry * 0.0012)
+    candle_span = max(opp_high - opp_low, real_entry * 0.001)
 
     if side == "BUY":
         sl = round(min(opp_low, real_entry - candle_span * 1.1), 2)
-        risk = max(real_entry - sl, real_entry * 0.001)
+        risk = max(real_entry - sl, real_entry * 0.0008)
         room_to_res = near_res - real_entry
-        if room_to_res < risk * 0.65:
+        if not is_index and room_to_res < risk * 0.65:
             return {"active": False, "near_sup": near_sup, "near_res": near_res}
-        t1 = round(min(near_res, real_entry + risk * 1.6), 2) if room_to_res >= risk * 1.2 else round(real_entry + risk * 1.4, 2)
+        t1 = round(min(near_res, real_entry + risk * 1.6), 2) if room_to_res >= risk * 1.1 else round(real_entry + risk * 1.5, 2)
         t2 = round(max(far_res, t1 + risk * 1.1), 2) if far_res > t1 else round(real_entry + risk * 2.5, 2)
-        strike_txt = f"{int(round(real_entry / step) * step)} CE" if step else "UPSIDE"
+        atm = int(round(real_entry / step) * step) if step else 0
+        strike_txt = f"BUY {atm} CE (CALL)" if step else "UPSIDE BUY"
         short_reason = f"HA Breakout Above {opp_high} · Res: {near_res}"
     else:
         sl = round(max(opp_high, real_entry + candle_span * 1.1), 2)
-        risk = max(sl - real_entry, real_entry * 0.001)
+        risk = max(sl - real_entry, real_entry * 0.0008)
         room_to_sup = real_entry - near_sup
-        if room_to_sup < risk * 0.65:
+        if not is_index and room_to_sup < risk * 0.65:
             return {"active": False, "near_sup": near_sup, "near_res": near_res}
-        t1 = round(max(near_sup, real_entry - risk * 1.6), 2) if room_to_sup >= risk * 1.2 else round(real_entry - risk * 1.4, 2)
+        t1 = round(max(near_sup, real_entry - risk * 1.6), 2) if room_to_sup >= risk * 1.1 else round(real_entry - risk * 1.5, 2)
         t2 = round(min(far_sup, t1 - risk * 1.1), 2) if far_sup < t1 else round(real_entry - risk * 2.5, 2)
-        strike_txt = f"{int(round(real_entry / step) * step)} PE" if step else "DOWNSIDE"
+        atm = int(round(real_entry / step) * step) if step else 0
+        strike_txt = f"BUY {atm} PE (PUT)" if step else "DOWNSIDE SELL"
         short_reason = f"HA Breakdown Below {opp_low} · Sup: {near_sup}"
 
     return {
@@ -554,7 +560,7 @@ def update_trade_lifecycle(vault, asset_id, asset_name, asset_type, tf_label, si
                     vault["latest_alert"] = {
                         "id": f"sl_{cur['uid']}_{sort_ts}",
                         "title": f"SL HIT: {asset_name} ({tf_label})",
-                        "body": f"BUY SL {cur['sl']} hit at {live_price}",
+                        "body": f"{cur['strike']} SL {cur['sl']} hit at {live_price}",
                     }
                 elif live_price >= cur["t2"]:
                     cur["status"] = "T2 HIT"
@@ -562,7 +568,7 @@ def update_trade_lifecycle(vault, asset_id, asset_name, asset_type, tf_label, si
                     vault["latest_alert"] = {
                         "id": f"t2_{cur['uid']}_{sort_ts}",
                         "title": f"TARGET 2 HIT: {asset_name} ({tf_label})",
-                        "body": f"BUY T2 {cur['t2']} hit at {live_price}",
+                        "body": f"{cur['strike']} T2 {cur['t2']} hit at {live_price}",
                     }
                 elif live_price >= cur["t1"] and cur["status"] == "LIVE":
                     cur["status"] = "T1 HIT"
@@ -570,7 +576,7 @@ def update_trade_lifecycle(vault, asset_id, asset_name, asset_type, tf_label, si
                     vault["latest_alert"] = {
                         "id": f"t1_{cur['uid']}_{sort_ts}",
                         "title": f"TARGET 1 HIT: {asset_name} ({tf_label})",
-                        "body": f"BUY T1 {cur['t1']} hit at {live_price}",
+                        "body": f"{cur['strike']} T1 {cur['t1']} hit at {live_price}",
                     }
             else:
                 if live_price >= cur["sl"] and cur["status"] == "LIVE":
@@ -579,7 +585,7 @@ def update_trade_lifecycle(vault, asset_id, asset_name, asset_type, tf_label, si
                     vault["latest_alert"] = {
                         "id": f"sl_{cur['uid']}_{sort_ts}",
                         "title": f"SL HIT: {asset_name} ({tf_label})",
-                        "body": f"SELL SL {cur['sl']} hit at {live_price}",
+                        "body": f"{cur['strike']} SL {cur['sl']} hit at {live_price}",
                     }
                 elif live_price <= cur["t2"]:
                     cur["status"] = "T2 HIT"
@@ -587,7 +593,7 @@ def update_trade_lifecycle(vault, asset_id, asset_name, asset_type, tf_label, si
                     vault["latest_alert"] = {
                         "id": f"t2_{cur['uid']}_{sort_ts}",
                         "title": f"TARGET 2 HIT: {asset_name} ({tf_label})",
-                        "body": f"SELL T2 {cur['t2']} hit at {live_price}",
+                        "body": f"{cur['strike']} T2 {cur['t2']} hit at {live_price}",
                     }
                 elif live_price <= cur["t1"] and cur["status"] == "LIVE":
                     cur["status"] = "T1 HIT"
@@ -595,7 +601,7 @@ def update_trade_lifecycle(vault, asset_id, asset_name, asset_type, tf_label, si
                     vault["latest_alert"] = {
                         "id": f"t1_{cur['uid']}_{sort_ts}",
                         "title": f"TARGET 1 HIT: {asset_name} ({tf_label})",
-                        "body": f"SELL T1 {cur['t1']} hit at {live_price}",
+                        "body": f"{cur['strike']} T1 {cur['t1']} hit at {live_price}",
                     }
 
         if sig and sig.get("active"):
@@ -626,12 +632,12 @@ def update_trade_lifecycle(vault, asset_id, asset_name, asset_type, tf_label, si
                 vault["weekly_ledger"].insert(0, new_trade)
                 vault["latest_alert"] = {
                     "id": f"new_{uid}",
-                    "title": f"{sig['side']} SIGNAL: {asset_name} ({tf_label})",
+                    "title": f"{asset_name} ({tf_label}) — {sig['strike']}",
                     "body": f"Entry {sig['entry']} | T1 {sig['t1']} | T2 {sig['t2']} | SL {sig['sl']}",
                 }
 
 
-def run_scanner_cycle(vault, selected_index_id):
+def run_scanner_cycle(vault):
     nse_spots = fetch_nse_direct_ltp()
     bse_ltp, bse_prev = fetch_bse_sensex_ltp()
 
@@ -643,25 +649,27 @@ def run_scanner_cycle(vault, selected_index_id):
         if bse_ltp > 0:
             vault["last_spots"]["SENSEX"] = (bse_ltp, bse_prev)
 
-    active_idx = next(a for a in FNO_ASSETS if a["id"] == selected_index_id)
+    # Scan ALL 3 Indices (NIFTY, BANK NIFTY, SENSEX) simultaneously across ALL 6 timeframes
+    idx_tasks = [(idx_obj, tf_tuple) for idx_obj in FNO_ASSETS for tf_tuple in TIMEFRAMES]
 
-    def scan_idx_tf(tf_tuple):
-        tf_label, yf_int, yf_rng = tf_tuple
-        df, ltp, prev = fetch_yahoo_candles(active_idx["yf"], yf_int, yf_rng)
+    def scan_idx_task(pair):
+        idx_obj, (tf_label, yf_int, yf_rng) = pair
+        df, ltp, prev = fetch_yahoo_candles(idx_obj["yf"], yf_int, yf_rng)
         if df is not None:
-            sig = evaluate_ha_pro_strategy(df, step=active_idx["step"])
-            return tf_label, sig, ltp, prev
-        return tf_label, None, 0.0, 0.0
+            sig = evaluate_ha_pro_strategy(df, step=idx_obj["step"], is_index=True)
+            return idx_obj, tf_label, sig, ltp, prev
+        return idx_obj, tf_label, None, 0.0, 0.0
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
-        for tf_label, sig, ltp, prev in ex.map(scan_idx_tf, TIMEFRAMES):
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+        for idx_obj, tf_label, sig, ltp, prev in ex.map(scan_idx_task, idx_tasks):
             if ltp > 0:
                 with vault["lock"]:
-                    if active_idx["id"] not in vault["last_spots"]:
-                        vault["last_spots"][active_idx["id"]] = (ltp, prev)
-                live_px = vault["last_spots"].get(active_idx["id"], (ltp, prev))[0]
-                update_trade_lifecycle(vault, active_idx["id"], active_idx["name"], "INDEX", tf_label, sig, live_px)
+                    if idx_obj["id"] not in vault["last_spots"]:
+                        vault["last_spots"][idx_obj["id"]] = (ltp, prev)
+                live_px = vault["last_spots"].get(idx_obj["id"], (ltp, prev))[0]
+                update_trade_lifecycle(vault, idx_obj["id"], idx_obj["name"], "INDEX", tf_label, sig, live_px)
 
+    # Scan Nifty 50 Stocks in batches
     with vault["lock"]:
         offset = vault.get("scan_offset", 0)
         batch = NIFTY_50_STOCKS[offset:offset + 25]
@@ -674,7 +682,7 @@ def run_scanner_cycle(vault, selected_index_id):
         for tf_label, yf_int, yf_rng in stock_tfs:
             df, ltp, _ = fetch_yahoo_candles(sym, yf_int, yf_rng)
             if df is not None and ltp > 0:
-                sig = evaluate_ha_pro_strategy(df, step=None)
+                sig = evaluate_ha_pro_strategy(df, step=None, is_index=False)
                 update_trade_lifecycle(vault, clean_name, clean_name, "STOCK", tf_label, sig, ltp)
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
@@ -696,7 +704,7 @@ def live_dashboard():
     _, mkt_msg = is_indian_market_open()
     now_str = get_ist_now().strftime("%a %d %b | %I:%M:%S %p")
 
-    run_scanner_cycle(vault, st.session_state.selected_idx)
+    run_scanner_cycle(vault)
     render_browser_vault_and_notifier(vault, week_key)
 
     with vault["lock"]:
@@ -737,19 +745,23 @@ def live_dashboard():
     t_hits = sum(1 for x in ledger if x["status"] in ("T1 HIT", "T2 HIT"))
     sl_hits = sum(1 for x in ledger if x["status"] == "SL HIT")
 
+    nifty_cnt = sum(1 for tf, _, _ in TIMEFRAMES if f"NIFTY_{tf}" in active_trades)
+    bn_cnt = sum(1 for tf, _, _ in TIMEFRAMES if f"BANKNIFTY_{tf}" in active_trades)
+    sx_cnt = sum(1 for tf, _, _ in TIMEFRAMES if f"SENSEX_{tf}" in active_trades)
+
     c1, c2, c3, c4 = st.columns(4)
     with c1:
-        if st.button("📈 NIFTY 50", type="primary" if st.session_state.view_tab == "SCANNER" and st.session_state.selected_idx == "NIFTY" else "secondary"):
+        if st.button(f"📈 NIFTY 50 ({nifty_cnt})", type="primary" if st.session_state.view_tab == "SCANNER" and st.session_state.selected_idx == "NIFTY" else "secondary"):
             st.session_state.selected_idx = "NIFTY"
             st.session_state.view_tab = "SCANNER"
             st.rerun()
     with c2:
-        if st.button("🏦 BANK NIFTY", type="primary" if st.session_state.view_tab == "SCANNER" and st.session_state.selected_idx == "BANKNIFTY" else "secondary"):
+        if st.button(f"🏦 BANK NIFTY ({bn_cnt})", type="primary" if st.session_state.view_tab == "SCANNER" and st.session_state.selected_idx == "BANKNIFTY" else "secondary"):
             st.session_state.selected_idx = "BANKNIFTY"
             st.session_state.view_tab = "SCANNER"
             st.rerun()
     with c3:
-        if st.button("📊 SENSEX", type="primary" if st.session_state.view_tab == "SCANNER" and st.session_state.selected_idx == "SENSEX" else "secondary"):
+        if st.button(f"📊 SENSEX ({sx_cnt})", type="primary" if st.session_state.view_tab == "SCANNER" and st.session_state.selected_idx == "SENSEX" else "secondary"):
             st.session_state.selected_idx = "SENSEX"
             st.session_state.view_tab = "SCANNER"
             st.rerun()
@@ -760,7 +772,7 @@ def live_dashboard():
 
     if st.session_state.view_tab == "SCANNER":
         sel_obj = next(a for a in FNO_ASSETS if a["id"] == st.session_state.selected_idx)
-        st.markdown(f'<div style="font-size:13px;font-weight:900;color:#7dd3fc;margin:8px 0;">🎯 {sel_obj["name"]} — ACTIVE SIGNALS</div>', unsafe_allow_html=True)
+        st.markdown(f'<div style="font-size:13px;font-weight:900;color:#7dd3fc;margin:8px 0;">🎯 {sel_obj["name"]} — CALL (CE) / PUT (PE) SIGNALS</div>', unsafe_allow_html=True)
 
         idx_cards = []
         for tf_label, _, _ in TIMEFRAMES:
@@ -768,14 +780,14 @@ def live_dashboard():
             tr = active_trades.get(tkey)
             if tr:
                 st_cls = "qp-green" if tr["status"] in ("T1 HIT", "T2 HIT") else ("qp-red" if tr["status"] == "SL HIT" else ("qp-buy" if tr["side"] == "BUY" else "qp-sell"))
-                side_badge = f'<span class="badge-buy">▲ BUY ({tr["strike"]})</span>' if tr["side"] == "BUY" else f'<span class="badge-sell">▼ SELL ({tr["strike"]})</span>'
+                side_badge = f'<span class="badge-buy">▲ {tr["strike"]}</span>' if tr["side"] == "BUY" else f'<span class="badge-sell">▼ {tr["strike"]}</span>'
                 time_txt = f'Hit: {tr["hit_time"]}' if tr["status"] != "LIVE" else f'Sent: {tr["signal_time"]}'
                 idx_cards.append(
                     f'<div class="qp-card {st_cls}">'
                     f'<div><span class="badge-tf">{tf_label}</span> {side_badge} <span class="badge-status">{tr["status"]}</span> '
                     f'<span style="font-size:11px;color:#e2e8f0;margin-left:6px;">{tr["desc"]} · {time_txt}</span></div>'
                     f'<div class="qp-mono" style="font-size:12px;font-weight:900;">'
-                    f'ENTRY: <span style="color:#38bdf8;">{tr["entry"]}</span> · '
+                    f'SPOT ENTRY: <span style="color:#38bdf8;">{tr["entry"]}</span> · '
                     f'T1: <span style="color:#6ee7b7;">{tr["t1"]}</span> · '
                     f'T2: <span style="color:#34d399;">{tr["t2"]}</span> · '
                     f'SL: <span style="color:#fca5a5;">{tr["sl"]}</span>'
@@ -785,7 +797,30 @@ def live_dashboard():
         if idx_cards:
             st.markdown("".join(idx_cards), unsafe_allow_html=True)
         else:
-            st.markdown(f'<div class="qp-card"><span style="font-size:12px;color:#94a3b8;">No active breakout on {sel_obj["name"]} right now.</span></div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="qp-card"><span style="font-size:12px;color:#94a3b8;">Scanning {sel_obj["name"]} (1m–1D)... CALL (CE) or PUT (PE) signal will appear automatically on HA breakout close.</span></div>', unsafe_allow_html=True)
+
+        # ALL ACTIVE INDEX CALL/PUT ALERTS AT ONE GLANCE
+        other_idx_trades = [x for x in ledger if x["asset_type"] == "INDEX" and x["asset_id"] != sel_obj["id"]][:6]
+        if other_idx_trades:
+            st.markdown('<div style="font-size:13px;font-weight:900;color:#38bdf8;margin:12px 0 6px 0;">⚡ OTHER INDICES — LIVE CALL / PUT ALERTS</div>', unsafe_allow_html=True)
+            other_cards = []
+            for tr in other_idx_trades:
+                st_cls = "qp-green" if tr["status"] in ("T1 HIT", "T2 HIT") else ("qp-red" if tr["status"] == "SL HIT" else ("qp-buy" if tr["side"] == "BUY" else "qp-sell"))
+                side_badge = f'<span class="badge-buy">▲ {tr["strike"]}</span>' if tr["side"] == "BUY" else f'<span class="badge-sell">▼ {tr["strike"]}</span>'
+                time_txt = f'Hit: {tr["hit_time"]}' if tr["status"] != "LIVE" else f'Sent: {tr["signal_time"]}'
+                other_cards.append(
+                    f'<div class="qp-card {st_cls}">'
+                    f'<div><span style="font-size:13px;font-weight:900;color:#ffffff;margin-right:6px;">{tr["asset_name"]}</span>'
+                    f'<span class="badge-tf">{tr["tf"]}</span> {side_badge} <span class="badge-status">{tr["status"]}</span> '
+                    f'<span style="font-size:11px;color:#e2e8f0;margin-left:6px;">{tr["desc"]} · {time_txt}</span></div>'
+                    f'<div class="qp-mono" style="font-size:12px;font-weight:900;">'
+                    f'SPOT: <span style="color:#38bdf8;">{tr["entry"]}</span> · '
+                    f'T1: <span style="color:#6ee7b7;">{tr["t1"]}</span> · '
+                    f'T2: <span style="color:#34d399;">{tr["t2"]}</span> · '
+                    f'SL: <span style="color:#fca5a5;">{tr["sl"]}</span>'
+                    f'</div></div>'
+                )
+            st.markdown("".join(other_cards), unsafe_allow_html=True)
 
         st.markdown('<div style="font-size:13px;font-weight:900;color:#fbbf24;margin:14px 0 6px 0;">🔥 NIFTY 50 STOCK BREAKOUTS</div>', unsafe_allow_html=True)
         stock_trades = [x for x in ledger if x["asset_type"] == "STOCK"][:18]
@@ -819,7 +854,7 @@ def live_dashboard():
             log_cards = []
             for item in ledger:
                 st_cls = "qp-green" if item["status"] in ("T1 HIT", "T2 HIT") else ("qp-red" if item["status"] == "SL HIT" else ("qp-buy" if item["side"] == "BUY" else "qp-sell"))
-                side_badge = f'<span class="badge-buy">▲ BUY ({item["strike"]})</span>' if item["side"] == "BUY" else f'<span class="badge-sell">▼ SELL ({item["strike"]})</span>'
+                side_badge = f'<span class="badge-buy">▲ {item["strike"]}</span>' if item["side"] == "BUY" else f'<span class="badge-sell">▼ {item["strike"]}</span>'
                 log_cards.append(
                     f'<div class="qp-card {st_cls}">'
                     f'<div><span class="badge-tf">{item["asset_type"]}</span> '
