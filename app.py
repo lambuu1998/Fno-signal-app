@@ -17,34 +17,42 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
+# ==========================================
+# ULTRA-SMOOTH DARK EXECUTIVE CSS
+# ==========================================
 st.markdown(
     '<style>'
-    '.stApp { background: radial-gradient(circle at top, #0b132b 0%, #050811 100%); color: #f1f5f9; }'
-    '.block-container { padding: 0.6rem 1rem 1.8rem 1rem !important; max-width: 1520px !important; }'
+    '.stApp { background: linear-gradient(180deg, #070b19 0%, #040711 100%); color: #f8fafc; }'
+    '.block-container { padding: 0.55rem 0.95rem 1.8rem 0.95rem !important; max-width: 1540px !important; }'
     'header[data-testid="stHeader"], footer, #MainMenu { display: none !important; }'
     '[data-testid="stAppViewBlockContainer"], [data-testid="stVerticalBlock"], [data-testid="stFragment"], .element-container, .stMarkdown { opacity: 1 !important; transition: none !important; filter: none !important; }'
     '[data-testid="stStatusWidget"] { display: none !important; }'
     '.qp-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }'
-    '.qp-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 12px; padding: 10px 16px; margin-bottom: 12px; }'
-    '.qp-idx-box { display: flex; align-items: center; gap: 8px; background: #090e1a; border: 1px solid #1e293b; border-radius: 8px; padding: 6px 12px; }'
-    '.qp-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-radius: 10px; padding: 12px 16px; margin-bottom: 9px; border: 1px solid #1e293b; background: rgba(15, 23, 42, 0.9); }'
-    '.qp-buy { border: 1.5px solid #0ea5e9; border-left: 6px solid #38bdf8; background: linear-gradient(90deg, rgba(12, 74, 110, 0.5) 0%, rgba(15, 23, 42, 0.95) 100%); }'
-    '.qp-sell { border: 1.5px solid #f59e0b; border-left: 6px solid #fbbf24; background: linear-gradient(90deg, rgba(120, 53, 15, 0.5) 0%, rgba(15, 23, 42, 0.95) 100%); }'
-    '.qp-green { border: 2px solid #34d399 !important; border-left: 7px solid #6ee7b7 !important; background: linear-gradient(90deg, rgba(6, 78, 59, 0.96) 0%, rgba(4, 120, 87, 0.92) 100%) !important; box-shadow: 0 0 18px rgba(16, 185, 129, 0.35) !important; }'
-    '.qp-red { border: 2px solid #f87171 !important; border-left: 7px solid #fca5a5 !important; background: linear-gradient(90deg, rgba(127, 29, 29, 0.96) 0%, rgba(185, 28, 28, 0.90) 100%) !important; box-shadow: 0 0 18px rgba(239, 68, 68, 0.35) !important; }'
+    '.qp-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: #0c1326; border: 1px solid #1e293b; border-radius: 12px; padding: 10px 16px; margin-bottom: 10px; box-shadow: 0 4px 18px rgba(0,0,0,0.45); }'
+    '.qp-idx-box { display: flex; align-items: center; gap: 8px; background: #070b16; border: 1px solid #1e293b; border-radius: 8px; padding: 6px 12px; }'
+    '.qp-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-radius: 10px; padding: 12px 16px; margin-bottom: 8px; border: 1px solid #1e293b; background: #0d152a; }'
+    '.qp-buy { border: 1.5px solid #0284c7; border-left: 6px solid #38bdf8; background: linear-gradient(90deg, rgba(12, 74, 110, 0.45) 0%, #0d152a 100%); }'
+    '.qp-sell { border: 1.5px solid #d97706; border-left: 6px solid #fbbf24; background: linear-gradient(90deg, rgba(120, 53, 15, 0.45) 0%, #0d152a 100%); }'
+    '.qp-green { border: 2px solid #34d399 !important; border-left: 7px solid #6ee7b7 !important; background: linear-gradient(90deg, rgba(6, 78, 59, 0.96) 0%, rgba(4, 120, 87, 0.90) 100%) !important; }'
+    '.qp-red { border: 2px solid #f87171 !important; border-left: 7px solid #fca5a5 !important; background: linear-gradient(90deg, rgba(127, 29, 29, 0.96) 0%, rgba(185, 28, 28, 0.90) 100%) !important; }'
     '.badge-buy { display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: 11px; font-weight: 900; background: #0284c7; color: #ffffff; border: 1px solid #7dd3fc; }'
     '.badge-sell { display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: 11px; font-weight: 900; background: #d97706; color: #ffffff; border: 1px solid #fde68a; }'
-    '.badge-tf { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 900; background: #0f172a; color: #38bdf8; border: 1px solid #334155; }'
-    '.badge-status { display: inline-block; padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 800; background: rgba(0, 0, 0, 0.38); color: #f8fafc; border: 1px solid rgba(255,255,255,0.28); }'
-    'div.stButton > button { width: 100% !important; background-color: #0f172a !important; color: #f8fafc !important; border: 1.5px solid #1e293b !important; border-radius: 9px !important; padding: 9px 8px !important; font-weight: 800 !important; font-size: 12px !important; transition: none !important; }'
-    'div.stButton > button:hover { border-color: #38bdf8 !important; background-color: #16223b !important; }'
-    'div.stButton > button[kind="primary"] { background: linear-gradient(90deg, #0c4a6e, #1e3a8a) !important; border: 1.5px solid #38bdf8 !important; }'
+    '.badge-tf { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 900; background: #090e1c; color: #38bdf8; border: 1px solid #334155; }'
+    '.badge-st { display: inline-block; padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 800; background: rgba(0, 0, 0, 0.4); color: #f8fafc; border: 1px solid rgba(255,255,255,0.25); }'
+    '.hl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 6px; }'
+    '.hl-chip { display: flex; align-items: center; justify-content: space-between; background: #0d152a; border: 1px solid #1e293b; border-radius: 8px; padding: 9px 12px; font-size: 12px; font-weight: 800; }'
+    'div.stButton > button { width: 100% !important; background-color: #0d152a !important; color: #f8fafc !important; border: 1.5px solid #1e293b !important; border-radius: 9px !important; padding: 9px 6px !important; font-weight: 800 !important; font-size: 12px !important; transition: none !important; }'
+    'div.stButton > button:hover { border-color: #38bdf8 !important; background-color: #15213d !important; }'
+    'div.stButton > button[kind="primary"] { background: linear-gradient(90deg, #0369a1, #1d4ed8) !important; border: 1.5px solid #38bdf8 !important; box-shadow: 0 0 12px rgba(56, 189, 248, 0.3) !important; }'
     '@keyframes pulseDot { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }'
     '.live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #10b981; margin-right: 6px; animation: pulseDot 1s infinite; }'
     '</style>',
     unsafe_allow_html=True,
 )
 
+# ==========================================
+# INDICES & TOP 50 NSE STOCKS
+# ==========================================
 NIFTY_50_STOCKS = [
     "RELIANCE.NS", "HDFCBANK.NS", "BHARTIARTL.NS", "TCS.NS", "ICICIBANK.NS",
     "SBIN.NS", "INFY.NS", "BAJFINANCE.NS", "HINDUNILVR.NS", "ITC.NS",
@@ -64,14 +72,22 @@ FNO_ASSETS = [
     {"id": "SENSEX", "name": "SENSEX", "yf": "^BSESN", "step": 100},
 ]
 
+# Timeframes: 1m, 5m, 15m, 30m, 1D with timeframe-specific target multipliers
 TIMEFRAMES = [
     ("1m",  "1m",  "1d"),
     ("5m",  "5m",  "5d"),
     ("15m", "15m", "5d"),
     ("30m", "30m", "1mo"),
-    ("1h",  "60m", "1mo"),
-    ("1D",  "1d",  "6mo"),
+    ("1D",  "1d",  "1y"),
 ]
+
+TF_TARGET_CFG = {
+    "1m":  {"t1_mult": 1.15, "t2_mult": 1.85, "sl_mult": 1.00, "horizon": "Scalp (5-15m)"},
+    "5m":  {"t1_mult": 1.35, "t2_mult": 2.25, "sl_mult": 1.05, "horizon": "Intraday (15-45m)"},
+    "15m": {"t1_mult": 1.60, "t2_mult": 2.75, "sl_mult": 1.10, "horizon": "Intraday Trend (1-3h)"},
+    "30m": {"t1_mult": 1.90, "t2_mult": 3.20, "sl_mult": 1.15, "horizon": "Session Swing (3-6h)"},
+    "1D":  {"t1_mult": 2.40, "t2_mult": 4.20, "sl_mult": 1.25, "horizon": "Positional (2-5 Days)"},
+}
 
 
 def get_ist_now():
@@ -90,7 +106,7 @@ def get_mon_to_sun_week_key():
 def is_indian_market_open():
     now = get_ist_now()
     if now.weekday() >= 5:
-        return False, "Weekend (Mon-Sun Log Active)"
+        return False, "Weekend (Weekly Data Active)"
     mins = now.hour * 60 + now.minute
     if 555 <= mins <= 930:
         return True, "NSE / BSE LIVE"
@@ -99,6 +115,9 @@ def is_indian_market_open():
     return False, "Market Closed (3:30 PM)"
 
 
+# ==========================================
+# 7-DAY PERSISTENT STORAGE VAULT (MON-SUN)
+# ==========================================
 @st.cache_resource
 def get_global_vault():
     return {
@@ -107,6 +126,8 @@ def get_global_vault():
         "week_label": "",
         "active_tf_trades": {},
         "weekly_ledger": [],
+        "btst_list": [],
+        "high_low_list": [],
         "last_spots": {},
         "last_save_hash": "",
         "latest_alert": None,
@@ -116,14 +137,14 @@ def get_global_vault():
 
 def _vault_filepath(week_key):
     os.makedirs(".qp_vault", exist_ok=True)
-    return f".qp_vault/ha_mon_sun_{week_key}.json"
+    return f".qp_vault/ha_pure_v5_{week_key}.json"
 
 
 def cleanup_previous_weeks(current_week_key):
     try:
         if not os.path.exists(".qp_vault"):
             return
-        keep_name = f"ha_mon_sun_{current_week_key}.json"
+        keep_name = f"ha_pure_v5_{current_week_key}.json"
         for fname in os.listdir(".qp_vault"):
             if fname != keep_name and not fname.endswith(".tmp"):
                 os.remove(os.path.join(".qp_vault", fname))
@@ -177,6 +198,8 @@ def load_weekly_vault():
             vault["week_label"] = week_label
             vault["active_tf_trades"] = {}
             vault["weekly_ledger"] = []
+            vault["btst_list"] = []
+            vault["high_low_list"] = []
             vault["last_spots"] = {}
             cleanup_previous_weeks(week_key)
 
@@ -210,7 +233,7 @@ def save_weekly_vault(vault):
         payload = {
             "week_key": week_key,
             "active_tf_trades": vault["active_tf_trades"],
-            "weekly_ledger": vault["weekly_ledger"][:350],
+            "weekly_ledger": vault["weekly_ledger"][:400],
         }
         sig = json.dumps(payload, sort_keys=True)
         if sig == vault.get("last_save_hash"):
@@ -243,7 +266,7 @@ def render_browser_vault_and_notifier(vault, week_key):
     components.html(f"""
     <script>
       (function() {{
-        const KEY = "qp_ha_monsun_{week_key}";
+        const KEY = "qp_ha_pure_v5_{week_key}";
         const serverB64 = "{encoded}";
         const serverCount = {server_count};
         const savedB64 = localStorage.getItem(KEY);
@@ -281,8 +304,8 @@ def render_browser_vault_and_notifier(vault, week_key):
         }} catch(e) {{}}
 
         const alertId = "{alert_id}";
-        if (alertId && localStorage.getItem("qp_ha_alert_v4") !== alertId) {{
-          localStorage.setItem("qp_ha_alert_v4", alertId);
+        if (alertId && localStorage.getItem("qp_ha_alert_v5") !== alertId) {{
+          localStorage.setItem("qp_ha_alert_v5", alertId);
           try {{
             if ("Notification" in window && Notification.permission === "granted") {{
               new Notification("{alert_title}", {{ body: "{alert_body}", requireInteraction: true }});
@@ -303,6 +326,9 @@ def render_browser_vault_and_notifier(vault, week_key):
     """, height=0, width=0)
 
 
+# ==========================================
+# LIVE DATA FETCHERS
+# ==========================================
 def http_json(url, headers=None, timeout=2.5):
     default_headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36",
@@ -372,7 +398,7 @@ def fetch_yahoo_candles(symbol, interval, range_str):
             c = quote["close"][i]
             if o is not None and h is not None and l is not None and c is not None:
                 rows.append({"ts": timestamps[i], "open": float(o), "high": float(h), "low": float(l), "close": float(c)})
-        if len(rows) < 10:
+        if len(rows) < 8:
             return None, 0.0, 0.0
         df = pd.DataFrame(rows)
         ltp = float(meta.get("regularMarketPrice") or df["close"].iloc[-1])
@@ -382,6 +408,9 @@ def fetch_yahoo_candles(symbol, interval, range_str):
         return None, 0.0, 0.0
 
 
+# ==========================================
+# USER'S EXACT HEIKIN-ASHI STRATEGY ENGINE
+# ==========================================
 def compute_heikin_ashi(df):
     ha_close = (df["open"] + df["high"] + df["low"] + df["close"]) / 4.0
     ha_open = [0.0] * len(df)
@@ -403,65 +432,38 @@ def compute_heikin_ashi(df):
     return ha_df
 
 
-def find_pure_sr_levels(df, current_price):
-    highs = df["high"].tolist()
-    lows = df["low"].tolist()
-    n = len(df)
-    resistances = []
-    supports = []
-
-    for i in range(2, n - 2):
-        if highs[i] >= highs[i - 1] and highs[i] >= highs[i - 2] and highs[i] >= highs[i + 1] and highs[i] >= highs[i + 2]:
-            if highs[i] > current_price:
-                resistances.append(highs[i])
-        if lows[i] <= lows[i - 1] and lows[i] <= lows[i - 2] and lows[i] <= lows[i + 1] and lows[i] <= lows[i + 2]:
-            if lows[i] < current_price:
-                supports.append(lows[i])
-
-    period_high = max(highs[:-1])
-    period_low = min(lows[:-1])
-
-    near_res = min(resistances) if resistances else max(period_high, current_price * 1.005)
-    far_res = sorted(list(set(resistances)))[1] if len(set(resistances)) > 1 else near_res + (near_res - current_price) * 0.9
-
-    near_sup = max(supports) if supports else min(period_low, current_price * 0.995)
-    far_sup = sorted(list(set(supports)), reverse=True)[1] if len(set(supports)) > 1 else near_sup - (current_price - near_sup) * 0.9
-
-    return round(near_sup, 2), round(far_sup, 2), round(near_res, 2), round(far_res, 2)
-
-
-def evaluate_ha_pro_strategy(df, step=None, is_index=False):
-    if df is None or len(df) < 10:
+def evaluate_exact_ha_strategy(df, tf_label, step=None):
+    """
+    USER'S EXACT HEIKIN-ASHI METHOD:
+    1. Continuous streak of >= 2 same-color HA candles (Green or Red).
+    2. Sudden opposite-color HA candle forms -> Lock its exact High & Low.
+    3. ANY subsequent candle (whether immediately next or up to 12 candles later)
+       that breaks AND closes (finishes) above that opposite candle's High -> BUY / CALL;
+       or breaks AND closes below that opposite candle's Low -> SELL / PUT.
+    4. Targets & Stop-Loss adapt dynamically to each timeframe (1m, 5m, 15m, 30m, 1D).
+    """
+    if df is None or len(df) < 8:
         return None
 
     ha = compute_heikin_ashi(df)
     finished = ha.iloc[:-1].reset_index(drop=True)
-    if len(finished) < 6:
+    if len(finished) < 5:
         return None
 
-    b_candle = finished.iloc[-1]
-    b_color = b_candle["color"]
-    b_open = float(b_candle["ha_open"])
-    b_close = float(b_candle["ha_close"])
-    b_high = float(b_candle["ha_high"])
-    b_low = float(b_candle["ha_low"])
-    b_body = abs(b_close - b_open)
-    real_entry = float(b_candle["real_close"])
+    latest_candle = finished.iloc[-1]
+    prev_candle = finished.iloc[-2]
+    b_color = latest_candle["color"]
+    b_close = float(latest_candle["ha_close"])
+    real_close = float(latest_candle["real_close"])
+    prev_real_close = float(prev_candle["real_close"])
 
-    if b_body <= 0:
-        return None
-
-    # Indices have slightly larger natural wicks than individual stocks
-    wick_limit = 0.45 if is_index else 0.25
-    body_ratio = 0.65 if is_index else 0.85
-
+    # Scan backwards up to 12 finished candles for the opposite-color pause candle preceded by >= 2 same-color candles
     matched = None
-    for idx in range(len(finished) - 2, max(1, len(finished) - 6), -1):
+    for idx in range(len(finished) - 2, max(1, len(finished) - 13), -1):
         opp = finished.iloc[idx]
         opp_color = opp["color"]
         opp_high = float(opp["ha_high"])
         opp_low = float(opp["ha_low"])
-        opp_body = abs(float(opp["ha_close"]) - float(opp["ha_open"]))
 
         streak_color = finished.iloc[idx - 1]["color"]
         if streak_color == opp_color:
@@ -475,73 +477,136 @@ def evaluate_ha_pro_strategy(df, step=None, is_index=False):
                 break
 
         if streak_count >= 2:
-            if b_color == "GREEN" and b_close > opp_high and real_entry > opp_high:
-                lower_wick = min(b_open, b_close) - b_low
-                if lower_wick <= (b_body * wick_limit) and b_body >= (opp_body * body_ratio):
-                    matched = {
-                        "side": "BUY",
-                        "opp_high": round(opp_high, 2),
-                        "opp_low": round(opp_low, 2),
-                        "setup_ts": int(opp["ts"]),
-                    }
-                    break
-            elif b_color == "RED" and b_close < opp_low and real_entry < opp_low:
-                upper_wick = b_high - max(b_open, b_close)
-                if upper_wick <= (b_body * wick_limit) and b_body >= (opp_body * body_ratio):
-                    matched = {
-                        "side": "SELL",
-                        "opp_high": round(opp_high, 2),
-                        "opp_low": round(opp_low, 2),
-                        "setup_ts": int(opp["ts"]),
-                    }
-                    break
+            # First candle that breaks and closes above opp_high
+            if b_color == "GREEN" and b_close > opp_high and real_close > opp_high and prev_real_close <= opp_high:
+                matched = {
+                    "side": "BUY",
+                    "streak_count": streak_count,
+                    "streak_color": streak_color,
+                    "opp_color": opp_color,
+                    "opp_high": round(opp_high, 2),
+                    "opp_low": round(opp_low, 2),
+                    "candles_after": (len(finished) - 1) - idx,
+                    "setup_ts": int(opp["ts"]),
+                }
+                break
 
-    near_sup, far_sup, near_res, far_res = find_pure_sr_levels(df.iloc[:-1], real_entry)
+            # First candle that breaks and closes below opp_low
+            elif b_color == "RED" and b_close < opp_low and real_close < opp_low and prev_real_close >= opp_low:
+                matched = {
+                    "side": "SELL",
+                    "streak_count": streak_count,
+                    "streak_color": streak_color,
+                    "opp_color": opp_color,
+                    "opp_high": round(opp_high, 2),
+                    "opp_low": round(opp_low, 2),
+                    "candles_after": (len(finished) - 1) - idx,
+                    "setup_ts": int(opp["ts"]),
+                }
+                break
 
     if not matched:
-        return {"active": False, "near_sup": near_sup, "near_res": near_res}
+        return None
 
+    cfg = TF_TARGET_CFG[tf_label]
     side = matched["side"]
     opp_high = matched["opp_high"]
     opp_low = matched["opp_low"]
-    candle_span = max(opp_high - opp_low, real_entry * 0.001)
+    candle_range = max(opp_high - opp_low, real_close * 0.001)
 
     if side == "BUY":
-        sl = round(min(opp_low, real_entry - candle_span * 1.1), 2)
-        risk = max(real_entry - sl, real_entry * 0.0008)
-        room_to_res = near_res - real_entry
-        if not is_index and room_to_res < risk * 0.65:
-            return {"active": False, "near_sup": near_sup, "near_res": near_res}
-        t1 = round(min(near_res, real_entry + risk * 1.6), 2) if room_to_res >= risk * 1.1 else round(real_entry + risk * 1.5, 2)
-        t2 = round(max(far_res, t1 + risk * 1.1), 2) if far_res > t1 else round(real_entry + risk * 2.5, 2)
-        atm = int(round(real_entry / step) * step) if step else 0
+        sl = round(min(opp_low, real_close - candle_range * cfg["sl_mult"]), 2)
+        risk = max(real_close - sl, real_close * 0.001)
+        t1 = round(real_close + risk * cfg["t1_mult"], 2)
+        t2 = round(real_close + risk * cfg["t2_mult"], 2)
+        atm = int(round(real_close / step) * step) if step else 0
         strike_txt = f"BUY {atm} CE (CALL)" if step else "UPSIDE BUY"
-        short_reason = f"HA Breakout Above {opp_high} · Res: {near_res}"
+        desc = f"{matched['streak_count']} {matched['streak_color']} → {matched['opp_color']} High {opp_high} Break (+{matched['candles_after']}c) · {cfg['horizon']}"
     else:
-        sl = round(max(opp_high, real_entry + candle_span * 1.1), 2)
-        risk = max(sl - real_entry, real_entry * 0.0008)
-        room_to_sup = real_entry - near_sup
-        if not is_index and room_to_sup < risk * 0.65:
-            return {"active": False, "near_sup": near_sup, "near_res": near_res}
-        t1 = round(max(near_sup, real_entry - risk * 1.6), 2) if room_to_sup >= risk * 1.1 else round(real_entry - risk * 1.5, 2)
-        t2 = round(min(far_sup, t1 - risk * 1.1), 2) if far_sup < t1 else round(real_entry - risk * 2.5, 2)
-        atm = int(round(real_entry / step) * step) if step else 0
+        sl = round(max(opp_high, real_close + candle_range * cfg["sl_mult"]), 2)
+        risk = max(sl - real_close, real_close * 0.001)
+        t1 = round(real_close - risk * cfg["t1_mult"], 2)
+        t2 = round(real_close - risk * cfg["t2_mult"], 2)
+        atm = int(round(real_close / step) * step) if step else 0
         strike_txt = f"BUY {atm} PE (PUT)" if step else "DOWNSIDE SELL"
-        short_reason = f"HA Breakdown Below {opp_low} · Sup: {near_sup}"
+        desc = f"{matched['streak_count']} {matched['streak_color']} → {matched['opp_color']} Low {opp_low} Break (+{matched['candles_after']}c) · {cfg['horizon']}"
 
     return {
         "active": True,
         "side": side,
-        "entry": round(real_entry, 2),
+        "entry": round(real_close, 2),
         "sl": sl,
         "t1": t1,
         "t2": t2,
         "strike": strike_txt,
-        "desc": short_reason,
+        "desc": desc,
         "setup_ts": matched["setup_ts"],
     }
 
 
+def evaluate_btst_and_52w(df_1d, clean_name, ltp):
+    """
+    1. BTST Strategy (Buy Today Sell Tomorrow):
+       - Daily Heikin-Ashi turns/continues strong GREEN (no lower wick)
+       - Price closes in top 25% of day's range with > +1.0% intraday gain (strong institutional carry-forward).
+    2. 52-Week / All-Time High & Low Scanner:
+       - Checks if stock is within 1.5% of its 1-Year (52W) High or 52W Low.
+    """
+    btst_item = None
+    hl_item = None
+
+    if df_1d is None or len(df_1d) < 20 or ltp <= 0:
+        return None, None
+
+    ha_1d = compute_heikin_ashi(df_1d)
+    last_ha = ha_1d.iloc[-1]
+    prev_day_close = float(df_1d["close"].iloc[-2])
+    day_high = float(df_1d["high"].iloc[-1])
+    day_low = float(df_1d["low"].iloc[-1])
+    day_range = max(day_high - day_low, 0.01)
+    chg_pct = ((ltp - prev_day_close) / prev_day_close) * 100.0
+
+    # BTST Check: Strong Green HA + Closing near Day High + > 0.9% move
+    close_pos = (ltp - day_low) / day_range
+    if last_ha["color"] == "GREEN" and close_pos >= 0.72 and chg_pct >= 0.90:
+        t1 = round(ltp * 1.018, 2)
+        sl = round(max(day_low, ltp * 0.988), 2)
+        btst_item = {
+            "name": clean_name,
+            "entry": round(ltp, 2),
+            "target": t1,
+            "sl": sl,
+            "chg_pct": round(chg_pct, 2),
+            "reason": f"Strong HA Green Close near Day High (+{chg_pct:.2f}%)",
+        }
+
+    # 52-Week High / Low Check (using 1-year daily data)
+    high_52w = float(df_1d["high"].max())
+    low_52w = float(df_1d["low"].min())
+
+    if ltp >= high_52w * 0.985:
+        hl_item = {
+            "name": clean_name,
+            "price": round(ltp, 2),
+            "tag": "52W HIGH",
+            "dir": "UP",
+            "level": round(high_52w, 2),
+        }
+    elif ltp <= low_52w * 1.015:
+        hl_item = {
+            "name": clean_name,
+            "price": round(ltp, 2),
+            "tag": "52W LOW",
+            "dir": "DOWN",
+            "level": round(low_52w, 2),
+        }
+
+    return btst_item, hl_item
+
+
+# ==========================================
+# SIGNAL LIFECYCLE & 7-DAY LEDGER ENGINE
+# ==========================================
 def update_trade_lifecycle(vault, asset_id, asset_name, asset_type, tf_label, sig, live_price):
     now_ist = get_ist_now()
     time_str = now_ist.strftime("%a %d %b, %I:%M %p")
@@ -649,14 +714,14 @@ def run_scanner_cycle(vault):
         if bse_ltp > 0:
             vault["last_spots"]["SENSEX"] = (bse_ltp, bse_prev)
 
-    # Scan ALL 3 Indices (NIFTY, BANK NIFTY, SENSEX) simultaneously across ALL 6 timeframes
+    # 1. Scan ALL 3 Indices simultaneously across 1m, 5m, 15m, 30m, 1D
     idx_tasks = [(idx_obj, tf_tuple) for idx_obj in FNO_ASSETS for tf_tuple in TIMEFRAMES]
 
     def scan_idx_task(pair):
         idx_obj, (tf_label, yf_int, yf_rng) = pair
         df, ltp, prev = fetch_yahoo_candles(idx_obj["yf"], yf_int, yf_rng)
         if df is not None:
-            sig = evaluate_ha_pro_strategy(df, step=idx_obj["step"], is_index=True)
+            sig = evaluate_exact_ha_strategy(df, tf_label, step=idx_obj["step"])
             return idx_obj, tf_label, sig, ltp, prev
         return idx_obj, tf_label, None, 0.0, 0.0
 
@@ -669,34 +734,57 @@ def run_scanner_cycle(vault):
                 live_px = vault["last_spots"].get(idx_obj["id"], (ltp, prev))[0]
                 update_trade_lifecycle(vault, idx_obj["id"], idx_obj["name"], "INDEX", tf_label, sig, live_px)
 
-    # Scan Nifty 50 Stocks in batches
+    # 2. Scan Top 50 Nifty Stocks in fast rotating batches of 25
     with vault["lock"]:
         offset = vault.get("scan_offset", 0)
         batch = NIFTY_50_STOCKS[offset:offset + 25]
         vault["scan_offset"] = 0 if offset + 25 >= len(NIFTY_50_STOCKS) else offset + 25
 
-    stock_tfs = [("5m", "5m", "5d"), ("15m", "15m", "5d"), ("1h", "60m", "1mo"), ("1D", "1d", "6mo")]
-
     def scan_single_stock(sym):
         clean_name = sym.replace(".NS", "")
-        for tf_label, yf_int, yf_rng in stock_tfs:
+        btst_res, hl_res = None, None
+        for tf_label, yf_int, yf_rng in TIMEFRAMES:
             df, ltp, _ = fetch_yahoo_candles(sym, yf_int, yf_rng)
             if df is not None and ltp > 0:
-                sig = evaluate_ha_pro_strategy(df, step=None, is_index=False)
+                sig = evaluate_exact_ha_strategy(df, tf_label, step=None)
                 update_trade_lifecycle(vault, clean_name, clean_name, "STOCK", tf_label, sig, ltp)
+                if tf_label == "1D":
+                    btst_res, hl_res = evaluate_btst_and_52w(df, clean_name, ltp)
+        return clean_name, btst_res, hl_res
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
-        list(ex.map(scan_single_stock, batch))
+    btst_updates = {}
+    hl_updates = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+        for cname, b_item, h_item in ex.map(scan_single_stock, batch):
+            btst_updates[cname] = b_item
+            hl_updates[cname] = h_item
+
+    with vault["lock"]:
+        btst_map = {x["name"]: x for x in vault["btst_list"]}
+        hl_map = {x["name"]: x for x in vault["high_low_list"]}
+        for cname, b_item in btst_updates.items():
+            if b_item:
+                btst_map[cname] = b_item
+            elif cname in btst_map:
+                del btst_map[cname]
+        for cname, h_item in hl_updates.items():
+            if h_item:
+                hl_map[cname] = h_item
+            elif cname in hl_map:
+                del hl_map[cname]
+        vault["btst_list"] = sorted(btst_map.values(), key=lambda x: x["chg_pct"], reverse=True)
+        vault["high_low_list"] = sorted(hl_map.values(), key=lambda x: x["name"])
 
     save_weekly_vault(vault)
 
 
+# ==========================================
+# MAIN EXECUTIVE DASHBOARD (5 CLEAN TABS)
+# ==========================================
 vault, week_key, week_label = load_weekly_vault()
 
-if "selected_idx" not in st.session_state:
-    st.session_state.selected_idx = "NIFTY"
-if "view_tab" not in st.session_state:
-    st.session_state.view_tab = "SCANNER"
+if "active_tab" not in st.session_state:
+    st.session_state.active_tab = "INDEX"
 
 
 @st.fragment(run_every=8)
@@ -709,9 +797,11 @@ def live_dashboard():
 
     with vault["lock"]:
         spots = dict(vault["last_spots"])
-        active_trades = dict(vault["active_tf_trades"])
         ledger = list(vault["weekly_ledger"])
+        btst_list = list(vault["btst_list"])
+        high_low_list = list(vault["high_low_list"])
 
+    # TOP BAR
     idx_parts = []
     for item in FNO_ASSETS:
         ltp, prev = spots.get(item["id"], (0.0, 0.0))
@@ -732,7 +822,7 @@ def live_dashboard():
         f'<div class="qp-topbar">'
         f'<div style="display:flex;align-items:center;gap:10px;">'
         f'<span style="font-size:17px;font-weight:900;color:#38bdf8;">⚡ QUANTPULSE PRO</span>'
-        f'<span class="badge-tf">HEIKIN-ASHI + S/R</span>'
+        f'<span class="badge-tf">PURE HEIKIN-ASHI</span>'
         f'</div>'
         f'<div style="display:flex;flex-wrap:wrap;gap:8px;">{idx_boxes_html}</div>'
         f'<div style="font-size:11px;font-weight:800;color:#cbd5e1;">'
@@ -742,99 +832,54 @@ def live_dashboard():
         unsafe_allow_html=True,
     )
 
+    # 5 DEDICATED NAVIGATION BUTTONS (ZERO KHICHDI)
+    idx_trades = [x for x in ledger if x["asset_type"] == "INDEX"]
+    stk_trades = [x for x in ledger if x["asset_type"] == "STOCK"]
     t_hits = sum(1 for x in ledger if x["status"] in ("T1 HIT", "T2 HIT"))
     sl_hits = sum(1 for x in ledger if x["status"] == "SL HIT")
 
-    nifty_cnt = sum(1 for tf, _, _ in TIMEFRAMES if f"NIFTY_{tf}" in active_trades)
-    bn_cnt = sum(1 for tf, _, _ in TIMEFRAMES if f"BANKNIFTY_{tf}" in active_trades)
-    sx_cnt = sum(1 for tf, _, _ in TIMEFRAMES if f"SENSEX_{tf}" in active_trades)
-
-    c1, c2, c3, c4 = st.columns(4)
-    with c1:
-        if st.button(f"📈 NIFTY 50 ({nifty_cnt})", type="primary" if st.session_state.view_tab == "SCANNER" and st.session_state.selected_idx == "NIFTY" else "secondary"):
-            st.session_state.selected_idx = "NIFTY"
-            st.session_state.view_tab = "SCANNER"
+    b1, b2, b3, b4, b5 = st.columns(5)
+    with b1:
+        if st.button(f"📊 INDEX CE/PE ({len(idx_trades)})", type="primary" if st.session_state.active_tab == "INDEX" else "secondary"):
+            st.session_state.active_tab = "INDEX"
             st.rerun()
-    with c2:
-        if st.button(f"🏦 BANK NIFTY ({bn_cnt})", type="primary" if st.session_state.view_tab == "SCANNER" and st.session_state.selected_idx == "BANKNIFTY" else "secondary"):
-            st.session_state.selected_idx = "BANKNIFTY"
-            st.session_state.view_tab = "SCANNER"
+    with b2:
+        if st.button(f"🔥 TOP 50 STOCKS ({len(stk_trades)})", type="primary" if st.session_state.active_tab == "STOCKS" else "secondary"):
+            st.session_state.active_tab = "STOCKS"
             st.rerun()
-    with c3:
-        if st.button(f"📊 SENSEX ({sx_cnt})", type="primary" if st.session_state.view_tab == "SCANNER" and st.session_state.selected_idx == "SENSEX" else "secondary"):
-            st.session_state.selected_idx = "SENSEX"
-            st.session_state.view_tab = "SCANNER"
+    with b3:
+        if st.button(f"🌙 BTST ({len(btst_list)})", type="primary" if st.session_state.active_tab == "BTST" else "secondary"):
+            st.session_state.active_tab = "BTST"
             st.rerun()
-    with c4:
-        if st.button(f"📅 MON-SUN LOG ({len(ledger)} | ✅{t_hits} ❌{sl_hits})", type="primary" if st.session_state.view_tab == "WEEKLY_LOG" else "secondary"):
-            st.session_state.view_tab = "WEEKLY_LOG"
+    with b4:
+        if st.button(f"🏆 52W HIGH/LOW ({len(high_low_list)})", type="primary" if st.session_state.active_tab == "HIGHLOW" else "secondary"):
+            st.session_state.active_tab = "HIGHLOW"
+            st.rerun()
+    with b5:
+        if st.button(f"📅 7-DAY LOG (✅{t_hits} ❌{sl_hits})", type="primary" if st.session_state.active_tab == "WEEKLOG" else "secondary"):
+            st.session_state.active_tab = "WEEKLOG"
             st.rerun()
 
-    if st.session_state.view_tab == "SCANNER":
-        sel_obj = next(a for a in FNO_ASSETS if a["id"] == st.session_state.selected_idx)
-        st.markdown(f'<div style="font-size:13px;font-weight:900;color:#7dd3fc;margin:8px 0;">🎯 {sel_obj["name"]} — CALL (CE) / PUT (PE) SIGNALS</div>', unsafe_allow_html=True)
+    tab = st.session_state.active_tab
 
-        idx_cards = []
-        for tf_label, _, _ in TIMEFRAMES:
-            tkey = f"{sel_obj['id']}_{tf_label}"
-            tr = active_trades.get(tkey)
-            if tr:
-                st_cls = "qp-green" if tr["status"] in ("T1 HIT", "T2 HIT") else ("qp-red" if tr["status"] == "SL HIT" else ("qp-buy" if tr["side"] == "BUY" else "qp-sell"))
-                side_badge = f'<span class="badge-buy">▲ {tr["strike"]}</span>' if tr["side"] == "BUY" else f'<span class="badge-sell">▼ {tr["strike"]}</span>'
-                time_txt = f'Hit: {tr["hit_time"]}' if tr["status"] != "LIVE" else f'Sent: {tr["signal_time"]}'
-                idx_cards.append(
-                    f'<div class="qp-card {st_cls}">'
-                    f'<div><span class="badge-tf">{tf_label}</span> {side_badge} <span class="badge-status">{tr["status"]}</span> '
-                    f'<span style="font-size:11px;color:#e2e8f0;margin-left:6px;">{tr["desc"]} · {time_txt}</span></div>'
-                    f'<div class="qp-mono" style="font-size:12px;font-weight:900;">'
-                    f'SPOT ENTRY: <span style="color:#38bdf8;">{tr["entry"]}</span> · '
-                    f'T1: <span style="color:#6ee7b7;">{tr["t1"]}</span> · '
-                    f'T2: <span style="color:#34d399;">{tr["t2"]}</span> · '
-                    f'SL: <span style="color:#fca5a5;">{tr["sl"]}</span>'
-                    f'</div></div>'
-                )
-
-        if idx_cards:
-            st.markdown("".join(idx_cards), unsafe_allow_html=True)
+    # ==========================================
+    # TAB 1: INDEX CALL (CE) & PUT (PE)
+    # ==========================================
+    if tab == "INDEX":
+        st.markdown('<div style="font-size:13px;font-weight:900;color:#38bdf8;margin:8px 0;">📊 NIFTY 50 · BANK NIFTY · SENSEX — HEIKIN-ASHI CALL &amp; PUT SIGNALS</div>', unsafe_allow_html=True)
+        if not idx_trades:
+            st.markdown('<div class="qp-card"><span style="font-size:12px;color:#94a3b8;">Scanning NIFTY 50, BANK NIFTY &amp; SENSEX (1m, 5m, 15m, 30m, 1D)... CALL / PUT signal will appear immediately on HA breakout close.</span></div>', unsafe_allow_html=True)
         else:
-            st.markdown(f'<div class="qp-card"><span style="font-size:12px;color:#94a3b8;">Scanning {sel_obj["name"]} (1m–1D)... CALL (CE) or PUT (PE) signal will appear automatically on HA breakout close.</span></div>', unsafe_allow_html=True)
-
-        # ALL ACTIVE INDEX CALL/PUT ALERTS AT ONE GLANCE
-        other_idx_trades = [x for x in ledger if x["asset_type"] == "INDEX" and x["asset_id"] != sel_obj["id"]][:6]
-        if other_idx_trades:
-            st.markdown('<div style="font-size:13px;font-weight:900;color:#38bdf8;margin:12px 0 6px 0;">⚡ OTHER INDICES — LIVE CALL / PUT ALERTS</div>', unsafe_allow_html=True)
-            other_cards = []
-            for tr in other_idx_trades:
+            cards = []
+            for tr in idx_trades[:24]:
                 st_cls = "qp-green" if tr["status"] in ("T1 HIT", "T2 HIT") else ("qp-red" if tr["status"] == "SL HIT" else ("qp-buy" if tr["side"] == "BUY" else "qp-sell"))
                 side_badge = f'<span class="badge-buy">▲ {tr["strike"]}</span>' if tr["side"] == "BUY" else f'<span class="badge-sell">▼ {tr["strike"]}</span>'
-                time_txt = f'Hit: {tr["hit_time"]}' if tr["status"] != "LIVE" else f'Sent: {tr["signal_time"]}'
-                other_cards.append(
+                t_info = f'Hit: {tr["hit_time"]}' if tr["status"] != "LIVE" else f'Time: {tr["signal_time"]}'
+                cards.append(
                     f'<div class="qp-card {st_cls}">'
                     f'<div><span style="font-size:13px;font-weight:900;color:#ffffff;margin-right:6px;">{tr["asset_name"]}</span>'
-                    f'<span class="badge-tf">{tr["tf"]}</span> {side_badge} <span class="badge-status">{tr["status"]}</span> '
-                    f'<span style="font-size:11px;color:#e2e8f0;margin-left:6px;">{tr["desc"]} · {time_txt}</span></div>'
-                    f'<div class="qp-mono" style="font-size:12px;font-weight:900;">'
-                    f'SPOT: <span style="color:#38bdf8;">{tr["entry"]}</span> · '
-                    f'T1: <span style="color:#6ee7b7;">{tr["t1"]}</span> · '
-                    f'T2: <span style="color:#34d399;">{tr["t2"]}</span> · '
-                    f'SL: <span style="color:#fca5a5;">{tr["sl"]}</span>'
-                    f'</div></div>'
-                )
-            st.markdown("".join(other_cards), unsafe_allow_html=True)
-
-        st.markdown('<div style="font-size:13px;font-weight:900;color:#fbbf24;margin:14px 0 6px 0;">🔥 NIFTY 50 STOCK BREAKOUTS</div>', unsafe_allow_html=True)
-        stock_trades = [x for x in ledger if x["asset_type"] == "STOCK"][:18]
-        if stock_trades:
-            stk_cards = []
-            for tr in stock_trades:
-                st_cls = "qp-green" if tr["status"] in ("T1 HIT", "T2 HIT") else ("qp-red" if tr["status"] == "SL HIT" else ("qp-buy" if tr["side"] == "BUY" else "qp-sell"))
-                side_badge = '<span class="badge-buy">▲ BUY</span>' if tr["side"] == "BUY" else '<span class="badge-sell">▼ SELL</span>'
-                time_txt = f'Hit: {tr["hit_time"]}' if tr["status"] != "LIVE" else f'Sent: {tr["signal_time"]}'
-                stk_cards.append(
-                    f'<div class="qp-card {st_cls}">'
-                    f'<div><span style="font-size:13px;font-weight:900;color:#ffffff;margin-right:6px;">{tr["asset_name"]}</span>'
-                    f'<span class="badge-tf">{tr["tf"]}</span> {side_badge} <span class="badge-status">{tr["status"]}</span> '
-                    f'<span style="font-size:11px;color:#e2e8f0;margin-left:6px;">{tr["desc"]} · {time_txt}</span></div>'
+                    f'<span class="badge-tf">{tr["tf"]}</span> {side_badge} <span class="badge-st">{tr["status"]}</span> '
+                    f'<span style="font-size:11px;color:#e2e8f0;margin-left:6px;">{tr["desc"]} · <b>{t_info}</b></span></div>'
                     f'<div class="qp-mono" style="font-size:12px;font-weight:900;">'
                     f'ENTRY: <span style="color:#38bdf8;">{tr["entry"]}</span> · '
                     f'T1: <span style="color:#6ee7b7;">{tr["t1"]}</span> · '
@@ -842,31 +887,106 @@ def live_dashboard():
                     f'SL: <span style="color:#fca5a5;">{tr["sl"]}</span>'
                     f'</div></div>'
                 )
-            st.markdown("".join(stk_cards), unsafe_allow_html=True)
-        else:
-            st.markdown('<div class="qp-card"><span style="font-size:12px;color:#94a3b8;">Scanning Nifty 50 stocks... Only confirmed BUY / SELL breakouts will show here.</span></div>', unsafe_allow_html=True)
+            st.markdown("".join(cards), unsafe_allow_html=True)
 
-    else:
-        st.markdown(f'<div style="font-size:14px;font-weight:900;color:#38bdf8;margin:8px 0;">📅 MON–SUN WEEKLY LOG ({week_label})</div>', unsafe_allow_html=True)
-        if not ledger:
-            st.info("No signals logged yet for this week.")
+    # ==========================================
+    # TAB 2: TOP 50 STOCKS (HA BREAKOUTS ONLY)
+    # ==========================================
+    elif tab == "STOCKS":
+        st.markdown('<div style="font-size:13px;font-weight:900;color:#fbbf24;margin:8px 0;">🔥 NIFTY 50 STOCKS — ACTIVE HEIKIN-ASHI BREAKOUTS (BUY &amp; SELL)</div>', unsafe_allow_html=True)
+        if not stk_trades:
+            st.markdown('<div class="qp-card"><span style="font-size:12px;color:#94a3b8;">Scanning all 50 Nifty stocks... Confirmed BUY / SELL breakouts will appear here with exact timing.</span></div>', unsafe_allow_html=True)
         else:
-            log_cards = []
+            cards = []
+            for tr in stk_trades[:30]:
+                st_cls = "qp-green" if tr["status"] in ("T1 HIT", "T2 HIT") else ("qp-red" if tr["status"] == "SL HIT" else ("qp-buy" if tr["side"] == "BUY" else "qp-sell"))
+                side_badge = '<span class="badge-buy">▲ BUY UPSIDE</span>' if tr["side"] == "BUY" else '<span class="badge-sell">▼ SELL DOWNSIDE</span>'
+                t_info = f'Hit: {tr["hit_time"]}' if tr["status"] != "LIVE" else f'Time: {tr["signal_time"]}'
+                cards.append(
+                    f'<div class="qp-card {st_cls}">'
+                    f'<div><span style="font-size:13px;font-weight:900;color:#ffffff;margin-right:6px;">{tr["asset_name"]}</span>'
+                    f'<span class="badge-tf">{tr["tf"]}</span> {side_badge} <span class="badge-st">{tr["status"]}</span> '
+                    f'<span style="font-size:11px;color:#e2e8f0;margin-left:6px;">{tr["desc"]} · <b>{t_info}</b></span></div>'
+                    f'<div class="qp-mono" style="font-size:12px;font-weight:900;">'
+                    f'ENTRY: <span style="color:#38bdf8;">{tr["entry"]}</span> · '
+                    f'T1: <span style="color:#6ee7b7;">{tr["t1"]}</span> · '
+                    f'T2: <span style="color:#34d399;">{tr["t2"]}</span> · '
+                    f'SL: <span style="color:#fca5a5;">{tr["sl"]}</span>'
+                    f'</div></div>'
+                )
+            st.markdown("".join(cards), unsafe_allow_html=True)
+
+    # ==========================================
+    # TAB 3: BTST (BUY TODAY SELL TOMORROW)
+    # ==========================================
+    elif tab == "BTST":
+        st.markdown('<div style="font-size:13px;font-weight:900;color:#34d399;margin:8px 0;">🌙 BTST CARRY-FORWARD PICKS (STRONG DAILY HA GREEN CLOSE NEAR DAY HIGH)</div>', unsafe_allow_html=True)
+        if not btst_list:
+            st.markdown('<div class="qp-card"><span style="font-size:12px;color:#94a3b8;">No BTST stocks matching strong daily HA close near day high right now.</span></div>', unsafe_allow_html=True)
+        else:
+            cards = []
+            for item in btst_list:
+                cards.append(
+                    f'<div class="qp-card qp-buy">'
+                    f'<div><span style="font-size:14px;font-weight:900;color:#ffffff;margin-right:8px;">{item["name"]}</span>'
+                    f'<span class="badge-buy">▲ BTST BUY (+{item["chg_pct"]}%)</span> '
+                    f'<span style="font-size:11px;color:#cbd5e1;margin-left:8px;">{item["reason"]}</span></div>'
+                    f'<div class="qp-mono" style="font-size:12px;font-weight:900;">'
+                    f'BUY @ <span style="color:#38bdf8;">{item["entry"]}</span> · '
+                    f'NEXT DAY TARGET: <span style="color:#34d399;">{item["target"]}</span> · '
+                    f'SL: <span style="color:#fca5a5;">{item["sl"]}</span>'
+                    f'</div></div>'
+                )
+            st.markdown("".join(cards), unsafe_allow_html=True)
+
+    # ==========================================
+    # TAB 4: 52-WEEK HIGH / LOW (CLEAN NAME + PRICE + SYMBOL)
+    # ==========================================
+    elif tab == "HIGHLOW":
+        st.markdown('<div style="font-size:13px;font-weight:900;color:#38bdf8;margin:8px 0;">🏆 TOP 50 STOCKS AT 52-WEEK HIGH / 52-WEEK LOW</div>', unsafe_allow_html=True)
+        if not high_low_list:
+            st.markdown('<div class="qp-card"><span style="font-size:12px;color:#94a3b8;">None of the Nifty 50 stocks are currently at 52-Week High or Low extremes.</span></div>', unsafe_allow_html=True)
+        else:
+            chips = []
+            for item in high_low_list:
+                if item["dir"] == "UP":
+                    sym = '<span style="color:#34d399;font-weight:900;">▲ 52W HIGH</span>'
+                    bdr = "border-left: 4px solid #10b981;"
+                else:
+                    sym = '<span style="color:#f87171;font-weight:900;">▼ 52W LOW</span>'
+                    bdr = "border-left: 4px solid #ef4444;"
+                chips.append(
+                    f'<div class="hl-chip" style="{bdr}">'
+                    f'<span style="color:#ffffff;">{item["name"]}</span>'
+                    f'<span class="qp-mono" style="color:#cbd5e1;">₹{item["price"]:,.2f} &nbsp;{sym}</span>'
+                    f'</div>'
+                )
+            st.markdown(f'<div class="hl-grid">{"".join(chips)}</div>', unsafe_allow_html=True)
+
+    # ==========================================
+    # TAB 5: 7-DAY DATA LOG (SATURDAY REVIEW)
+    # ==========================================
+    else:
+        st.markdown(f'<div style="font-size:14px;font-weight:900;color:#38bdf8;margin:8px 0;">📅 7-DAY PERFORMANCE SHEET ({week_label}) — GREEN = TARGET HIT | RED = SL HIT</div>', unsafe_allow_html=True)
+        if not ledger:
+            st.info("No signals recorded yet this week. All signals, target hits (Green), and SL hits (Red) stay saved here till Sunday night.")
+        else:
+            cards = []
             for item in ledger:
                 st_cls = "qp-green" if item["status"] in ("T1 HIT", "T2 HIT") else ("qp-red" if item["status"] == "SL HIT" else ("qp-buy" if item["side"] == "BUY" else "qp-sell"))
                 side_badge = f'<span class="badge-buy">▲ {item["strike"]}</span>' if item["side"] == "BUY" else f'<span class="badge-sell">▼ {item["strike"]}</span>'
-                log_cards.append(
+                cards.append(
                     f'<div class="qp-card {st_cls}">'
                     f'<div><span class="badge-tf">{item["asset_type"]}</span> '
                     f'<span style="font-size:14px;font-weight:900;color:#ffffff;margin:0 6px;">{item["asset_name"]}</span>'
-                    f'<span class="badge-tf">{item["tf"]}</span> {side_badge} <span class="badge-status">{item["status"]}</span>'
-                    f'<div style="font-size:11px;color:#e2e8f0;margin-top:4px;">{item["desc"]} &nbsp;|&nbsp; Sent: <b>{item["signal_time"]}</b> &nbsp;|&nbsp; Hit: <b>{item["hit_time"]}</b></div></div>'
+                    f'<span class="badge-tf">{item["tf"]}</span> {side_badge} <span class="badge-st">{item["status"]}</span>'
+                    f'<div style="font-size:11px;color:#e2e8f0;margin-top:4px;">{item["desc"]} &nbsp;|&nbsp; Signal: <b>{item["signal_time"]}</b> &nbsp;|&nbsp; Outcome: <b>{item["hit_time"]}</b></div></div>'
                     f'<div class="qp-mono" style="font-size:12px;font-weight:900;text-align:right;">'
                     f'<div>ENTRY: <span style="color:#38bdf8;">{item["entry"]}</span> · SL: <span style="color:#fca5a5;">{item["sl"]}</span></div>'
                     f'<div style="margin-top:3px;">T1: <span style="color:#6ee7b7;">{item["t1"]}</span> · T2: <span style="color:#34d399;">{item["t2"]}</span></div>'
                     f'</div></div>'
                 )
-            st.markdown("".join(log_cards), unsafe_allow_html=True)
+            st.markdown("".join(cards), unsafe_allow_html=True)
 
 
 live_dashboard()
