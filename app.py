@@ -1,807 +1,424 @@
-import os
-import json
-import time
-import base64
-import threading
-import concurrent.futures
-import urllib.parse
-import urllib.request
-from datetime import datetime, timezone, timedelta
+# QuantPulse Pro — Upstox Edition
+# Educational scanner only. No order placement / auto-trading.
+# Run: pip install -r requirements.txt && streamlit run app.py
+
+import os, json, time, gzip, io
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import requests
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
+
+IST = timezone(timedelta(hours=5, minutes=30))
+BASE = "https://api.upstox.com"
+MASTER_URL = "https://assets.upstox.com/market-quote/instruments/exchange/NSE.csv.gz"
+DATA_DIR = Path(".qp_vault")
+DATA_DIR.mkdir(exist_ok=True)
 
 st.set_page_config(
-    page_title="QuantPulse Pro — Pure Heikin-Ashi Terminal",
+    page_title="QuantPulse Pro — Upstox Terminal",
+    page_icon="📈",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
 
-# ==========================================
-# COOL PREMIUM NEON + COIN/EMOJI ANIMATION CSS
-# ==========================================
 st.markdown("""
 <style>
-  .stApp { background: radial-gradient(circle at 15% 10%, #0f172a 0%, #050811 65%, #02040a 100%); color: #f8fafc; }
-  .block-container { padding: 0.55rem 0.95rem 1.8rem 0.95rem !important; max-width: 1540px !important; }
-  header[data-testid="stHeader"], footer, #MainMenu { display: none !important; }
-  [data-testid="stAppViewBlockContainer"], [data-testid="stVerticalBlock"], [data-testid="stFragment"], .element-container, .stMarkdown { opacity: 1 !important; transition: none !important; filter: none !important; }
-  [data-testid="stStatusWidget"] { display: none !important; }
-  .qp-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
-
-  .qp-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: linear-gradient(90deg, rgba(15,23,42,0.95), rgba(30,41,59,0.75)); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 14px; padding: 11px 18px; margin-bottom: 12px; box-shadow: 0 8px 28px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.08); }
-  .qp-idx-box { display: flex; align-items: center; gap: 8px; background: rgba(7, 11, 22, 0.9); border: 1px solid #1e293b; border-radius: 9px; padding: 6px 12px; box-shadow: inset 0 0 10px rgba(0,0,0,0.5); }
-
-  .qp-card { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-radius: 12px; padding: 13px 17px; margin-bottom: 9px; border: 1px solid #1e293b; background: rgba(13, 21, 42, 0.92); box-shadow: 0 4px 16px rgba(0,0,0,0.35); }
-  .qp-buy { border: 1.5px solid #0284c7; border-left: 6px solid #38bdf8; background: linear-gradient(90deg, rgba(12, 74, 110, 0.52) 0%, #0d152a 100%); }
-  .qp-sell { border: 1.5px solid #d97706; border-left: 6px solid #fbbf24; background: linear-gradient(90deg, rgba(120, 53, 15, 0.52) 0%, #0d152a 100%); }
-
-  @keyframes greenShine { 0% { left: -100%; } 50% { left: 120%; } 100% { left: 120%; } }
-  .qp-green { border: 2px solid #34d399 !important; border-left: 7px solid #6ee7b7 !important; background: linear-gradient(100deg, rgba(6, 78, 59, 0.96) 0%, rgba(4, 120, 87, 0.92) 60%, rgba(16, 185, 129, 0.85) 100%) !important; box-shadow: 0 0 22px rgba(16, 185, 129, 0.35) !important; }
-  .qp-green::after { content: ""; position: absolute; top: 0; left: -100%; width: 55%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.18), transparent); transform: skewX(-22deg); animation: greenShine 3.2s infinite; pointer-events: none; }
-
-  @keyframes redPulse { 0% { box-shadow: 0 0 12px rgba(239, 68, 68, 0.25); } 50% { box-shadow: 0 0 22px rgba(239, 68, 68, 0.45); } 100% { box-shadow: 0 0 12px rgba(239, 68, 68, 0.25); } }
-  .qp-red { border: 2px solid #f87171 !important; border-left: 7px solid #fca5a5 !important; background: linear-gradient(100deg, rgba(127, 29, 29, 0.96) 0%, rgba(153, 27, 27, 0.92) 100%) !important; animation: redPulse 2.8s infinite; }
-
-  .badge-buy { display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: 11px; font-weight: 900; background: linear-gradient(90deg, #0284c7, #0ea5e9); color: #ffffff; border: 1px solid #7dd3fc; box-shadow: 0 0 8px rgba(56,189,248,0.4); }
-  .badge-sell { display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: 11px; font-weight: 900; background: linear-gradient(90deg, #b45309, #d97706); color: #ffffff; border: 1px solid #fde68a; box-shadow: 0 0 8px rgba(245,158,11,0.4); }
-  .badge-tf { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 900; background: #090e1c; color: #38bdf8; border: 1px solid #334155; }
-  .badge-st { display: inline-block; padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 800; background: rgba(0, 0, 0, 0.42); color: #f8fafc; border: 1px solid rgba(255,255,255,0.28); }
-
-  .hl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 6px; }
-  .hl-chip { display: flex; align-items: center; justify-content: space-between; background: #0d152a; border: 1px solid #1e293b; border-radius: 9px; padding: 9px 12px; font-size: 12px; font-weight: 800; }
-
-  div.stButton > button { width: 100% !important; background: linear-gradient(180deg, #111b33 0%, #090f1f 100%) !important; color: #e2e8f0 !important; border: 1.5px solid #1e293b !important; border-radius: 10px !important; padding: 10px 6px !important; font-weight: 800 !important; font-size: 12px !important; letter-spacing: 0.3px !important; box-shadow: 0 3px 10px rgba(0,0,0,0.4) !important; transition: all 0.15s ease !important; }
-  div.stButton > button:hover { border-color: #38bdf8 !important; color: #ffffff !important; box-shadow: 0 0 14px rgba(56, 189, 248, 0.35) !important; transform: translateY(-1px); }
-  div.stButton > button[kind="primary"] { background: linear-gradient(90deg, #0284c7 0%, #2563eb 100%) !important; color: #ffffff !important; border: 1.5px solid #7dd3fc !important; box-shadow: 0 0 18px rgba(56, 189, 248, 0.5) !important; }
-
-  @keyframes pulseDot { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
-  .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #10b981; margin-right: 6px; animation: pulseDot 1s infinite; }
+.stApp {background:radial-gradient(circle at 15% 10%,#0f172a 0%,#050811 65%,#02040a 100%);color:#f8fafc}
+.block-container {padding:.7rem 1rem 2rem;max-width:1540px}
+header[data-testid="stHeader"],footer,#MainMenu {visibility:hidden}
+.qp-top {background:linear-gradient(90deg,#0f172a,#1e293b);border:1px solid #38bdf855;border-radius:14px;padding:14px 18px;margin-bottom:12px}
+.qp-card {background:#0d152a;border:1px solid #334155;border-radius:12px;padding:14px;margin:8px 0}
+.qp-buy {border-left:6px solid #34d399}
+.qp-sell {border-left:6px solid #f87171}
+.qp-wait {border-left:6px solid #fbbf24}
+.small {color:#94a3b8;font-size:12px}
 </style>
 """, unsafe_allow_html=True)
 
-# ==========================================
-# INDICES & TOP 50 NSE STOCKS
-# ==========================================
-NIFTY_50_STOCKS = [
-    "RELIANCE.NS", "HDFCBANK.NS", "BHARTIARTL.NS", "TCS.NS", "ICICIBANK.NS",
-    "SBIN.NS", "INFY.NS", "BAJFINANCE.NS", "HINDUNILVR.NS", "ITC.NS",
-    "LT.NS", "HCLTECH.NS", "SUNPHARMA.NS", "M&M.NS", "MARUTI.NS",
-    "KOTAKBANK.NS", "AXISBANK.NS", "ULTRACEMCO.NS", "NTPC.NS", "TITAN.NS",
-    "BAJAJFINSV.NS", "ONGC.NS", "ADANIPORTS.NS", "BEL.NS", "ADANIENT.NS",
-    "POWERGRID.NS", "TATAMOTORS.NS", "COALINDIA.NS", "WIPRO.NS", "JSWSTEEL.NS",
-    "NESTLEIND.NS", "BAJAJ-AUTO.NS", "ASIANPAINT.NS", "TATASTEEL.NS", "TRENT.NS",
-    "GRASIM.NS", "JIOFIN.NS", "TECHM.NS", "SBILIFE.NS", "HDFCLIFE.NS",
-    "EICHERMOT.NS", "HINDALCO.NS", "DIVISLAB.NS", "BPCL.NS", "BRITANNIA.NS",
-    "CIPLA.NS", "SHRIRAMFIN.NS", "APOLLOHOSP.NS", "DRREDDY.NS", "HEROMOTOCO.NS"
+NIFTY_50 = [
+"RELIANCE","HDFCBANK","BHARTIARTL","TCS","ICICIBANK","SBIN","INFY",
+"BAJFINANCE","HINDUNILVR","ITC","LT","HCLTECH","SUNPHARMA","M&M",
+"MARUTI","KOTAKBANK","AXISBANK","ULTRACEMCO","NTPC","TITAN",
+"BAJAJFINSV","ONGC","ADANIPORTS","BEL","ADANIENT","POWERGRID",
+"TATAMOTORS","COALINDIA","WIPRO","JSWSTEEL","NESTLEIND","BAJAJ-AUTO",
+"ASIANPAINT","TATASTEEL","TRENT","GRASIM","JIOFIN","TECHM","SBILIFE",
+"HDFCLIFE","EICHERMOT","HINDALCO","DIVISLAB","BPCL","BRITANNIA","CIPLA",
+"SHRIRAMFIN","APOLLOHOSP","DRREDDY","HEROMOTOCO"
 ]
 
-FNO_ASSETS = [
-    {"id": "NIFTY", "name": "NIFTY 50", "yf": "^NSEI", "step": 50},
-    {"id": "BANKNIFTY", "name": "BANK NIFTY", "yf": "^NSEBANK", "step": 100},
-    {"id": "SENSEX", "name": "SENSEX", "yf": "^BSESN", "step": 100},
-]
-
-TIMEFRAMES = [
-    ("1m",  "1m",  "1d"),
-    ("5m",  "5m",  "5d"),
-    ("15m", "15m", "5d"),
-    ("30m", "30m", "1mo"),
-    ("1D",  "1d",  "1y"),
-]
-
-TF_TARGET_CFG = {
-    "1m":  {"t1_mult": 1.15, "t2_mult": 1.85, "sl_pad": 0.0018, "horizon": "Scalp (5-15m)"},
-    "5m":  {"t1_mult": 1.35, "t2_mult": 2.25, "sl_pad": 0.0028, "horizon": "Intraday (15-45m)"},
-    "15m": {"t1_mult": 1.60, "t2_mult": 2.75, "sl_pad": 0.0040, "horizon": "Intraday Trend (1-3h)"},
-    "30m": {"t1_mult": 1.90, "t2_mult": 3.20, "sl_pad": 0.0055, "horizon": "Session Swing (3-6h)"},
-    "1D":  {"t1_mult": 2.40, "t2_mult": 4.20, "sl_pad": 0.0120, "horizon": "Positional (2-5 Days)"},
+TF_CONFIG = {
+    "1m": ("minutes", "1", "Scalp — use only for execution"),
+    "5m": ("minutes", "5", "Intraday"),
+    "15m": ("minutes", "15", "Intraday"),
+    "30m": ("minutes", "30", "Intraday"),
+    "1H": ("hours", "1", "Short swing"),
+    "4H": ("hours", "4", "Swing"),
+    "1D": ("days", "1", "Positional"),
 }
 
-TF_CACHE_TTL = {"1m": 12, "5m": 45, "15m": 90, "30m": 180, "1D": 600}
+def now_ist():
+    return datetime.now(IST)
 
-REQUIRED_TRADE_KEYS = {"uid", "symbol", "name", "tf", "side", "entry", "ltp", "t1", "t2", "sl", "status", "sort_ts"}
+def market_state():
+    n = now_ist()
+    if n.weekday() > 4:
+        return "MARKET CLOSED — WEEKEND"
+    m = n.hour * 60 + n.minute
+    return "MARKET OPEN" if 555 <= m < 930 else "MARKET CLOSED"
 
+def api_get(path, token, params=None):
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    r = requests.get(BASE + path, headers=headers, params=params, timeout=20)
+    if r.status_code == 401:
+        raise RuntimeError("Upstox access token invalid/expired. Generate a fresh token.")
+    r.raise_for_status()
+    payload = r.json()
+    if payload.get("status") not in (None, "success"):
+        raise RuntimeError(str(payload))
+    return payload
 
-def is_valid_trade(tr):
-    return isinstance(tr, dict) and REQUIRED_TRADE_KEYS.issubset(tr.keys())
+@st.cache_data(ttl=86400, show_spinner=False)
+def load_nse_master():
+    r = requests.get(MASTER_URL, timeout=30)
+    r.raise_for_status()
+    raw = gzip.decompress(r.content)
+    return pd.read_csv(io.BytesIO(raw), low_memory=False)
 
-
-def get_ist_now():
-    return datetime.now(timezone(timedelta(hours=5, minutes=30)))
-
-
-def get_mon_to_sun_week_key():
-    now = get_ist_now()
-    iso_year, iso_week, _ = now.isocalendar()
-    monday_date = now - timedelta(days=now.weekday())
-    sunday_date = monday_date + timedelta(days=6)
-    label = f"{monday_date.strftime('%d %b')} - {sunday_date.strftime('%d %b %Y')}"
-    return f"{iso_year}-W{iso_week:02d}", label
-
-
-def is_indian_market_open():
-    now = get_ist_now()
-    if now.weekday() >= 5:
-        return False, "Weekend (Weekly Log Active)"
-    mins = now.hour * 60 + now.minute
-    if 555 <= mins <= 930:
-        return True, "NSE / BSE LIVE"
-    elif mins < 555:
-        return False, "Pre-Open (9:15 AM)"
-    return False, "Market Closed (3:30 PM)"
-
-
-# ==========================================
-# 7-DAY PERSISTENT STORAGE VAULT (MON-SUN)
-# ==========================================
-@st.cache_resource
-def get_global_vault():
+def build_stock_keys(master):
+    # Instrument master field names may evolve; fail visibly rather than guess keys.
+    cols = {c.lower(): c for c in master.columns}
+    key_col = cols.get("instrument_key")
+    symbol_col = cols.get("trading_symbol") or cols.get("tradingsymbol")
+    segment_col = cols.get("segment")
+    if not key_col or not symbol_col:
+        raise RuntimeError("Upstox instrument master format changed; cannot safely map NSE symbols.")
+    df = master.copy()
+    if segment_col:
+        df = df[df[segment_col].astype(str).str.contains("NSE_EQ", case=False, na=False)]
     return {
-        "lock": threading.Lock(),
-        "week_key": "",
-        "week_label": "",
-        "active_tf_trades": {},
-        "weekly_ledger": [],
-        "btst_list": [],
-        "high_low_list": [],
-        "last_spots": {},
-        "last_save_hash": "",
-        "latest_alert": None,
-        "fx_event": None,
-        "scan_offset": 0,
-        "ohlc_cache": {},
+        str(row[symbol_col]).upper(): str(row[key_col])
+        for _, row in df.iterrows()
+        if pd.notna(row.get(symbol_col)) and pd.notna(row.get(key_col))
     }
 
+def fetch_candles(token, instrument_key, tf):
+    unit, interval, _ = TF_CONFIG[tf]
+    today = now_ist().date()
+    if tf in ("1m","5m","15m","30m"):
+        # Intraday endpoint returns current trading-day candles.
+        path = f"/v3/historical-candle/intraday/{requests.utils.quote(instrument_key, safe='')}/{unit}/{interval}"
+    elif tf in ("1H", "4H"):
+        # Historical hourly candles: Upstox V3 permits a quarter per request.
+        to_date = today.isoformat()
+        from_date = (today - timedelta(days=90)).isoformat()
+        path = f"/v3/historical-candle/{requests.utils.quote(instrument_key, safe='')}/{unit}/{interval}/{to_date}/{from_date}"
+    else:
+        # Daily history: fetch enough bars for momentum and volume baselines.
+        to_date = today.isoformat()
+        from_date = (today - timedelta(days=420)).isoformat()
+        path = f"/v3/historical-candle/{requests.utils.quote(instrument_key, safe='')}/{unit}/{interval}/{to_date}/{from_date}"
+    data = api_get(path, token)
+    candles = data.get("data", {}).get("candles", [])
+    if not candles:
+        return pd.DataFrame()
+    df = pd.DataFrame(candles, columns=["timestamp","Open","High","Low","Close","Volume","OI"])
+    df["timestamp"] = pd.to_datetime(df["timestamp"], errors="coerce")
+    for c in ["Open","High","Low","Close","Volume"]:
+        df[c] = pd.to_numeric(df[c], errors="coerce")
+    df = df.dropna(subset=["timestamp","Open","High","Low","Close"]).sort_values("timestamp")
+    # Avoid acting on a still-forming candle. For intraday, ignore the newest bar.
+    if tf in ("1m", "5m", "15m", "30m", "1H", "4H") and len(df) > 1:
+        df = df.iloc[:-1].copy()
+    # During market hours, do not use today's unfinished daily candle.
+    if tf == "1D" and market_state() == "MARKET OPEN" and len(df) > 1:
+        if df.iloc[-1]["timestamp"].date() == today:
+            df = df.iloc[:-1].copy()
+    return df.reset_index(drop=True)
 
-def _vault_filepath(week_key):
-    os.makedirs(".qp_vault", exist_ok=True)
-    return f".qp_vault/ha_pure_v8_{week_key}.json"
+def atr(df, n=14):
+    prev = df["Close"].shift(1)
+    tr = pd.concat([
+        df["High"] - df["Low"],
+        (df["High"] - prev).abs(),
+        (df["Low"] - prev).abs()
+    ], axis=1).max(axis=1)
+    return float(tr.rolling(n).mean().iloc[-1]) if len(df) >= n else float(tr.mean())
 
-
-def cleanup_previous_weeks(current_week_key):
-    try:
-        if not os.path.exists(".qp_vault"):
-            return
-        keep_name = f"ha_pure_v8_{current_week_key}.json"
-        for fname in os.listdir(".qp_vault"):
-            if fname != keep_name and not fname.endswith(".tmp"):
-                os.remove(os.path.join(".qp_vault", fname))
-    except Exception:
-        pass
-
-
-def merge_vault_records(vault, external_data):
-    if not external_data or not isinstance(external_data, dict):
-        return False
-    changed = False
-    ext_ledger = [x for x in external_data.get("weekly_ledger", []) if is_valid_trade(x)]
-    ext_active = {k: v for k, v in external_data.get("active_tf_trades", {}).items() if is_valid_trade(v)}
-
-    existing_map = {item["uid"]: item for item in vault["weekly_ledger"] if is_valid_trade(item)}
-    status_rank = {"LIVE": 1, "T1 HIT": 2, "T2 HIT": 3, "SL HIT": 4}
-
-    for item in ext_ledger:
-        uid = item["uid"]
-        if uid not in existing_map:
-            vault["weekly_ledger"].append(item)
-            existing_map[uid] = item
-            changed = True
-        else:
-            cur = existing_map[uid]
-            if status_rank.get(item.get("status"), 0) > status_rank.get(cur.get("status"), 0):
-                cur.update(item)
-                changed = True
-
-    for tkey, tr in ext_active.items():
-        uid = tr["uid"]
-        if tkey not in vault["active_tf_trades"]:
-            vault["active_tf_trades"][tkey] = existing_map.get(uid, tr)
-            changed = True
-        elif uid in existing_map:
-            vault["active_tf_trades"][tkey] = existing_map[uid]
-
-    vault["weekly_ledger"].sort(key=lambda x: x.get("sort_ts", 0), reverse=True)
-    return changed
-
-
-def load_weekly_vault():
-    vault = get_global_vault()
-    week_key, week_label = get_mon_to_sun_week_key()
-
-    with vault["lock"]:
-        # Sanitize any legacy malformed records already in memory
-        vault["active_tf_trades"] = {k: v for k, v in vault["active_tf_trades"].items() if is_valid_trade(v)}
-        vault["weekly_ledger"] = [x for x in vault["weekly_ledger"] if is_valid_trade(x)]
-
-        if vault["week_key"] != week_key:
-            vault["week_key"] = week_key
-            vault["week_label"] = week_label
-            vault["active_tf_trades"] = {}
-            vault["weekly_ledger"] = []
-            vault["btst_list"] = []
-            vault["high_low_list"] = []
-            vault["last_spots"] = {}
-            cleanup_previous_weeks(week_key)
-
-            fpath = _vault_filepath(week_key)
-            if os.path.exists(fpath):
-                try:
-                    with open(fpath, "r", encoding="utf-8") as f:
-                        merge_vault_records(vault, json.load(f))
-                except Exception:
-                    pass
-
-        qp_b64 = st.query_params.get("w_sync", "")
-        if qp_b64:
-            try:
-                decoded = json.loads(base64.urlsafe_b64decode(qp_b64.encode("utf-8")).decode("utf-8"))
-                if decoded.get("week_key") == week_key:
-                    merge_vault_records(vault, decoded)
-            except Exception:
-                pass
-
-    return vault, week_key, week_label
-
-
-def save_weekly_vault(vault):
-    week_key = vault["week_key"]
-    if not week_key:
-        return
-    fpath = _vault_filepath(week_key)
-    tmp_path = f"{fpath}.tmp"
-    with vault["lock"]:
-        payload = {
-            "week_key": week_key,
-            "active_tf_trades": vault["active_tf_trades"],
-            "weekly_ledger": vault["weekly_ledger"][:400],
-        }
-        sig = json.dumps(payload, sort_keys=True)
-        if sig == vault.get("last_save_hash"):
-            return
-        vault["last_save_hash"] = sig
-
-        try:
-            with open(tmp_path, "w", encoding="utf-8") as f:
-                f.write(sig)
-            os.replace(tmp_path, fpath)
-        except Exception:
-            pass
-
-
-def render_browser_vault_and_fx(vault, week_key):
-    with vault["lock"]:
-        payload = {
-            "week_key": week_key,
-            "active_tf_trades": vault["active_tf_trades"],
-            "weekly_ledger": vault["weekly_ledger"][:220],
-        }
-        alert_obj = vault.get("latest_alert")
-        fx_obj = vault.get("fx_event")
-
-    encoded = base64.urlsafe_b64encode(json.dumps(payload).encode("utf-8")).decode("utf-8")
-    server_count = len(payload["weekly_ledger"])
-    alert_id = alert_obj["id"] if alert_obj else ""
-    alert_title = alert_obj["title"].replace('"', "'") if alert_obj else ""
-    alert_body = alert_obj["body"].replace('"', "'") if alert_obj else ""
-
-    fx_id = fx_obj["id"] if fx_obj else ""
-    fx_type = fx_obj["type"] if fx_obj else ""
-
-    components.html(f"""
-    <script>
-      (function() {{
-        const KEY = "qp_ha_pure_v8_{week_key}";
-        const serverB64 = "{encoded}";
-        const serverCount = {server_count};
-        const savedB64 = localStorage.getItem(KEY);
-
-        if (serverCount > 0) {{
-          if (!savedB64) {{
-            localStorage.setItem(KEY, serverB64);
-          }} else {{
-            try {{
-              const sObj = JSON.parse(atob(serverB64.replace(/-/g, '+').replace(/_/g, '/')));
-              const lObj = JSON.parse(atob(savedB64.replace(/-/g, '+').replace(/_/g, '/')));
-              if ((sObj.weekly_ledger || []).length >= (lObj.weekly_ledger || []).length) {{
-                localStorage.setItem(KEY, serverB64);
-              }} else if (!window.parent.location.search.includes("w_sync=")) {{
-                const url = new URL(window.parent.location.href);
-                url.searchParams.set("w_sync", savedB64);
-                window.parent.history.replaceState(null, "", url.toString());
-                window.parent.location.reload();
-              }}
-            }} catch(e) {{
-              localStorage.setItem(KEY, serverB64);
-            }}
-          }}
-        }} else if (savedB64 && !window.parent.location.search.includes("w_sync=")) {{
-          const url = new URL(window.parent.location.href);
-          url.searchParams.set("w_sync", savedB64);
-          window.parent.history.replaceState(null, "", url.toString());
-          window.parent.location.reload();
-        }}
-
-        try {{
-          if ("Notification" in window && Notification.permission === "default") {{
-            Notification.requestPermission();
-          }}
-        }} catch(e) {{}}
-
-        const alertId = "{alert_id}";
-        if (alertId && localStorage.getItem("qp_ha_alert_v8") !== alertId) {{
-          localStorage.setItem("qp_ha_alert_v8", alertId);
-          try {{
-            if ("Notification" in window && Notification.permission === "granted") {{
-              new Notification("{alert_title}", {{ body: "{alert_body}", requireInteraction: true }});
-            }}
-          }} catch(e) {{}}
-        }}
-
-        const fxId = "{fx_id}";
-        const fxType = "{fx_type}";
-        if (fxId && localStorage.getItem("qp_ha_fx_v8") !== fxId) {{
-          localStorage.setItem("qp_ha_fx_v8", fxId);
-          const doc = window.parent.document;
-          const styleId = "qp_fx_anim_style";
-          if (!doc.getElementById(styleId)) {{
-            const st = doc.createElement("style");
-            st.id = styleId;
-            st.innerHTML = `
-              @keyframes qpCoinFly {{
-                0% {{ transform: translateY(100vh) scale(0.7) rotate(0deg); opacity: 1; }}
-                85% {{ opacity: 1; }}
-                100% {{ transform: translateY(-15vh) scale(1.25) rotate(360deg); opacity: 0; }}
-              }}
-              @keyframes qpSadFloat {{
-                0% {{ transform: translateY(65vh) scale(0.8); opacity: 0.75; }}
-                100% {{ transform: translateY(15vh) scale(1.1); opacity: 0; }}
-              }}
-            `;
-            doc.head.appendChild(st);
-          }}
-
-          if (fxType === "TARGET") {{
-            const icons = ["🪙", "💰", "✨", "🪙", "💵"];
-            for (let i = 0; i < 24; i++) {{
-              const el = doc.createElement("div");
-              el.textContent = icons[i % icons.length];
-              el.style.position = "fixed";
-              el.style.left = (Math.random() * 92 + 4) + "vw";
-              el.style.top = "0px";
-              el.style.fontSize = (Math.random() * 14 + 22) + "px";
-              el.style.zIndex = "999999";
-              el.style.pointerEvents = "none";
-              el.style.animation = `qpCoinFly ${{1.8 + Math.random() * 1.3}}s ease-out ${{Math.random() * 0.5}}s forwards`;
-              doc.body.appendChild(el);
-              setTimeout(() => el.remove(), 3800);
-            }}
-          }} else if (fxType === "SL") {{
-            for (let i = 0; i < 5; i++) {{
-              const el = doc.createElement("div");
-              el.textContent = "☹️";
-              el.style.position = "fixed";
-              el.style.left = (18 + i * 16) + "vw";
-              el.style.top = "0px";
-              el.style.fontSize = "26px";
-              el.style.zIndex = "999999";
-              el.style.pointerEvents = "none";
-              el.style.animation = `qpSadFloat ${{2.4 + Math.random() * 0.8}}s ease-out forwards`;
-              doc.body.appendChild(el);
-              setTimeout(() => el.remove(), 3500);
-            }}
-          }}
-        }}
-      }})();
-    </script>
-    """, height=0, width=0)
-
-
-# ==========================================
-# ULTRA-FAST CACHED YAHOO OHLC FETCHER (1.5s TIMEOUT)
-# ==========================================
-def http_json(url, headers=None, timeout=1.5):
-    default_headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36",
-        "Accept": "application/json,text/plain,*/*",
-    }
-    if headers:
-        default_headers.update(headers)
-    req = urllib.request.Request(url, headers=default_headers)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
-
-
-def fetch_yf_ohlc_cached(vault, symbol, tf_label, interval, rng):
-    cache_key = f"{symbol}_{tf_label}"
-    now_ts = time.time()
-    ttl = TF_CACHE_TTL.get(tf_label, 30)
-
-    cached = vault["ohlc_cache"].get(cache_key)
-    if cached and (now_ts - cached["ts"]) < ttl:
-        return cached["df"]
-
-    try:
-        enc_sym = urllib.parse.quote(symbol)
-        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{enc_sym}?interval={interval}&range={rng}"
-        data = http_json(url, timeout=1.6)
-        res = data["chart"]["result"][0]
-        q = res["indicators"]["quote"][0]
-        meta = res.get("meta", {})
-        df = pd.DataFrame({
-            "Open": q["open"],
-            "High": q["high"],
-            "Low": q["low"],
-            "Close": q["close"],
-        }).dropna()
-        if df.empty:
-            return cached["df"] if cached else None
-        df.attrs["prev_close"] = float(meta.get("chartPreviousClose") or df["Close"].iloc[0])
-        df.attrs["52w_high"] = float(meta.get("fiftyTwoWeekHigh") or df["High"].max())
-        df.attrs["52w_low"] = float(meta.get("fiftyTwoWeekLow") or df["Low"].min())
-        vault["ohlc_cache"][cache_key] = {"ts": now_ts, "df": df}
-        return df
-    except Exception:
-        return cached["df"] if cached else None
-
-
-# ==========================================
-# PURE HEIKIN-ASHI + SUPPORT/RESISTANCE ENGINE
-# ==========================================
-def compute_heikin_ashi(df):
-    ha_close = (df["Open"] + df["High"] + df["Low"] + df["Close"]) / 4.0
-    ha_open = [float((df["Open"].iloc[0] + df["Close"].iloc[0]) / 2.0)]
-    for i in range(1, len(df)):
-        ha_open.append((ha_open[i - 1] + float(ha_close.iloc[i - 1])) / 2.0)
-    ha = pd.DataFrame(index=df.index)
-    ha["Open"] = ha_open
-    ha["Close"] = ha_close
-    ha["High"] = pd.concat([df["High"], ha["Open"], ha["Close"]], axis=1).max(axis=1)
-    ha["Low"] = pd.concat([df["Low"], ha["Open"], ha["Close"]], axis=1).min(axis=1)
-    ha["Green"] = ha["Close"] > ha["Open"]
-    return ha
-
-
-def evaluate_pure_ha_signal(symbol, display_name, tf_label, df, is_index=False, step=50):
-    if df is None or len(df) < 12:
-        return None
-    ha = compute_heikin_ashi(df)
-    ltp = float(df["Close"].iloc[-1])
-
-    recent = df.iloc[-26:-1]
-    res_lvl = float(recent["High"].max())
-    sup_lvl = float(recent["Low"].min())
-
-    c_prev2 = bool(ha["Green"].iloc[-4])
-    c_prev1 = bool(ha["Green"].iloc[-3])
-    pivot_green = bool(ha["Green"].iloc[-2])
-    curr_green = bool(ha["Green"].iloc[-1])
-
-    pivot_high = float(ha["High"].iloc[-2])
-    pivot_low = float(ha["Low"].iloc[-2])
-    curr_close = float(ha["Close"].iloc[-1])
-
-    side = None
-    reason = ""
-
-    if (not c_prev2) and (not c_prev1) and pivot_green and curr_green and curr_close > pivot_high:
-        side = "BUY"
-        reason = "HA Reversal Breakout + S/R"
-    elif c_prev2 and c_prev1 and (not pivot_green) and (not curr_green) and curr_close < pivot_low:
-        side = "SELL"
-        reason = "HA Reversal Breakdown + S/R"
-    elif c_prev2 and c_prev1 and pivot_green and curr_green and ltp >= res_lvl * 0.9985:
-        side = "BUY"
-        reason = "HA Momentum + Resistance Breakout"
-    elif (not c_prev2) and (not c_prev1) and (not pivot_green) and (not curr_green) and ltp <= sup_lvl * 1.0015:
-        side = "SELL"
-        reason = "HA Momentum + Support Breakdown"
-
-    if not side:
-        return None
-
-    cfg = TF_TARGET_CFG[tf_label]
-    candle_rng = max(abs(pivot_high - pivot_low), ltp * 0.0022)
-
+def make_trade(symbol, name, strategy, tf, side, df, reason, risk_unit=None):
+    # Prices always come from actual OHLC, not synthetic Heikin-Ashi candles.
+    last = df.iloc[-1]
+    entry = float(last["Close"])
+    a = max(atr(df), entry * 0.002)
+    recent = df.tail(8)
     if side == "BUY":
-        sl = round(min(pivot_low, sup_lvl) * (1.0 - cfg["sl_pad"]), 2)
-        risk = max(ltp - sl, candle_rng)
-        t1 = round(ltp + risk * cfg["t1_mult"], 2)
-        t2 = round(ltp + risk * cfg["t2_mult"], 2)
+        sl = min(float(recent["Low"].min()), entry - 1.1*a)
+        risk = max(entry-sl, 0.5*a)
+        t1, t2 = entry + 1.5*risk, entry + 2.0*risk
     else:
-        sl = round(max(pivot_high, res_lvl) * (1.0 + cfg["sl_pad"]), 2)
-        risk = max(sl - ltp, candle_rng)
-        t1 = round(ltp - risk * cfg["t1_mult"], 2)
-        t2 = round(ltp - risk * cfg["t2_mult"], 2)
-
-    opt_tag = ""
-    if is_index:
-        atm = int(round(ltp / step) * step)
-        opt_tag = f"{atm} CE" if side == "BUY" else f"{atm} PE"
-
-    now_ist = get_ist_now()
+        sl = max(float(recent["High"].max()), entry + 1.1*a)
+        risk = max(sl-entry, 0.5*a)
+        t1, t2 = entry - 1.5*risk, entry - 2.0*risk
+    stamp = now_ist()
     return {
-        "uid": f"{symbol}_{tf_label}_{side}_{now_ist.strftime('%Y%m%d_%H%M')}",
-        "tkey": f"{symbol}_{tf_label}",
-        "symbol": symbol,
-        "name": display_name,
-        "is_index": is_index,
-        "opt_tag": opt_tag,
-        "tf": tf_label,
-        "side": side,
-        "reason": reason,
-        "entry": round(ltp, 2),
-        "ltp": round(ltp, 2),
-        "t1": t1,
-        "t2": t2,
-        "sl": sl,
-        "sup": round(sup_lvl, 2),
-        "res": round(res_lvl, 2),
-        "horizon": cfg["horizon"],
-        "status": "LIVE",
-        "hit_price": None,
-        "time_str": now_ist.strftime("%a %H:%M"),
-        "sort_ts": now_ist.timestamp(),
+        "uid": f"{symbol}_{strategy}_{tf}_{side}_{stamp.strftime('%Y%m%d%H%M')}",
+        "symbol": symbol, "name": name, "strategy": strategy, "tf": tf,
+        "side": side, "reason": reason, "entry": round(entry,2),
+        "ltp": round(entry,2), "sl": round(sl,2), "t1": round(t1,2),
+        "t2": round(t2,2), "status": "PAPER — OPEN",
+        "time_str": stamp.strftime("%d-%b-%Y %H:%M:%S IST"),
+        "sort_ts": stamp.timestamp(), "horizon": TF_CONFIG[tf][2],
+        "volume": int(last.get("Volume",0) or 0)
     }
 
+def strategy_timeseries(symbol, name, tf, df):
+    # Price-only multi-bar direction + range breakout; no indicator dependency.
+    if len(df) < 30: return None
+    last = df.iloc[-1]
+    prior = df.iloc[-21:-1]
+    hi, lo = float(prior["High"].max()), float(prior["Low"].min())
+    if float(last["Close"]) > hi and float(last["Close"]) > float(df["Close"].iloc[-6]):
+        return make_trade(symbol,name,"1. Time-Series Momentum",tf,"BUY",df,
+                          "Close above prior 20-bar high; 5-bar momentum positive")
+    if float(last["Close"]) < lo and float(last["Close"]) < float(df["Close"].iloc[-6]):
+        return make_trade(symbol,name,"1. Time-Series Momentum",tf,"SELL",df,
+                          "Close below prior 20-bar low; 5-bar momentum negative")
+    return None
 
-# ==========================================
-# FAST NON-BLOCKING SCANNER (INDICES + BATCHED 12 STOCKS/CYCLE)
-# ==========================================
-def run_fast_scan_cycle(vault):
-    tasks = []
+def strategy_stock_momentum(symbol, name, df):
+    # Daily relative momentum + volume expansion.
+    if len(df) < 25: return None
+    last = df.iloc[-1]
+    avg_vol = float(df["Volume"].iloc[-21:-1].mean())
+    avg_vol = max(avg_vol, 1)
+    hi = float(df["High"].iloc[-21:-1].max())
+    lo = float(df["Low"].iloc[-21:-1].min())
+    vol_ok = float(last["Volume"]) >= 1.3 * avg_vol
+    if float(last["Close"]) > hi and vol_ok:
+        return make_trade(symbol,name,"2. Stock Momentum","1D","BUY",df,
+                          f"20-day high breakout + volume {float(last['Volume'])/avg_vol:.1f}x average")
+    if float(last["Close"]) < lo and vol_ok:
+        return make_trade(symbol,name,"2. Stock Momentum","1D","SELL",df,
+                          f"20-day low breakdown + volume {float(last['Volume'])/avg_vol:.1f}x average")
+    return None
 
-    for idx in FNO_ASSETS:
-        for tf_label, interval, rng in TIMEFRAMES:
-            tasks.append((idx["yf"], idx["name"], tf_label, interval, rng, True, idx["step"]))
+def strategy_intraday(symbol, name, tf, df):
+    # Opening range breakout; first 15 minutes define the range.
+    if tf not in ("1m", "5m", "15m") or len(df) < 8: return None
+    d = df.copy()
+    d["day"] = d["timestamp"].dt.date
+    today = d[d["day"] == now_ist().date()]
+    if len(today) < 5: return None
+    # Define the first 15 minutes consistently on each chart.
+    opening_n = 15 if tf == "1m" else (3 if tf == "5m" else 1)
+    opening = today.head(opening_n)
+    if len(opening) < opening_n: return None
+    or_high, or_low = float(opening["High"].max()), float(opening["Low"].min())
+    last = today.iloc[-1]
+    baseline = today["Volume"].iloc[-21:-1].mean() if len(today) > 5 else today["Volume"].iloc[:-1].mean()
+    baseline = max(float(baseline or 0), 1)
+    vol_ok = float(last["Volume"]) >= 1.25 * baseline
+    if float(last["Close"]) > or_high and vol_ok:
+        return make_trade(symbol,name,"3. Intraday Momentum",tf,"BUY",today,
+                          f"15m opening-range breakout + relative volume {float(last['Volume'])/baseline:.1f}x")
+    if float(last["Close"]) < or_low and vol_ok:
+        return make_trade(symbol,name,"3. Intraday Momentum",tf,"SELL",today,
+                          f"15m opening-range breakdown + relative volume {float(last['Volume'])/baseline:.1f}x")
+    return None
 
-    offset = vault.get("scan_offset", 0)
-    batch_stocks = NIFTY_50_STOCKS[offset: offset + 12]
-    vault["scan_offset"] = 0 if (offset + 12) >= len(NIFTY_50_STOCKS) else (offset + 12)
+def read_log():
+    iso_year, iso_week, _ = now_ist().isocalendar()
+    path = DATA_DIR / f"signals_{iso_year}_W{iso_week:02d}.json"
+    if path.exists():
+        try: return json.loads(path.read_text(encoding="utf-8"))
+        except Exception: return []
+    return []
 
-    for stk in batch_stocks:
-        clean_name = stk.replace(".NS", "")
-        for tf_label, interval, rng in TIMEFRAMES:
-            tasks.append((stk, clean_name, tf_label, interval, rng, False, 0))
+def save_log(rows):
+    iso_year, iso_week, _ = now_ist().isocalendar()
+    path = DATA_DIR / f"signals_{iso_year}_W{iso_week:02d}.json"
+    path.write_text(json.dumps(rows[:500], indent=2), encoding="utf-8")
 
-    results = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
-        fut_map = {
-            ex.submit(fetch_yf_ohlc_cached, vault, sym, tf_l, intr, rng): (sym, name, tf_l, is_idx, step)
-            for (sym, name, tf_l, intr, rng, is_idx, step) in tasks
-        }
-        for fut in concurrent.futures.as_completed(fut_map):
-            sym, name, tf_l, is_idx, step = fut_map[fut]
-            try:
-                df = fut.result()
-                if df is not None and not df.empty:
-                    results[(sym, tf_l)] = (name, is_idx, step, df)
-            except Exception:
-                pass
+def render_signal(s):
+    cls = "qp-buy" if s["side"] == "BUY" else "qp-sell"
+    st.markdown(f"""
+    <div class="qp-card {cls}">
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <div><b style="font-size:18px">{s['name']}</b> &nbsp; <b>{s['side']}</b>
+        <span class="small"> | {s['strategy']} | {s['tf']}</span></div>
+        <b>{s['status']}</b>
+      </div>
+      <div class="small">{s['reason']} • {s['time_str']} • {s['horizon']}</div>
+      <div style="display:flex;gap:22px;flex-wrap:wrap;margin-top:10px">
+        <span>ENTRY <b>₹{s['entry']}</b></span>
+        <span>STOP <b style="color:#f87171">₹{s['sl']}</b></span>
+        <span>TARGET 1 <b style="color:#34d399">₹{s['t1']}</b></span>
+        <span>TARGET 2 <b style="color:#34d399">₹{s['t2']}</b></span>
+      </div>
+    </div>""", unsafe_allow_html=True)
 
-    with vault["lock"]:
-        for idx in FNO_ASSETS:
-            item = results.get((idx["yf"], "1m")) or results.get((idx["yf"], "5m"))
-            if item:
-                df = item[3]
-                ltp = float(df["Close"].iloc[-1])
-                prev = float(df.attrs.get("prev_close", ltp))
-                vault["last_spots"][idx["id"]] = (ltp, prev)
+st.markdown('<div class="qp-top"><h2 style="margin:0;color:#38bdf8">⚡ QUANTPULSE PRO</h2><span class="small">UPSTOX DATA • THREE-STRATEGY SCANNER • PAPER SIGNALS ONLY</span></div>', unsafe_allow_html=True)
 
-        for tkey, tr in list(vault["active_tf_trades"].items()):
-            sym = tr.get("symbol")
-            tf = tr.get("tf")
-            if not sym or not tf:
-                vault["active_tf_trades"].pop(tkey, None)
-                continue
-            item = results.get((sym, "1m")) or results.get((sym, tf))
-            if not item:
-                continue
-            cur_ltp = float(item[3]["Close"].iloc[-1])
-            tr["ltp"] = round(cur_ltp, 2)
+with st.sidebar:
+    st.subheader("Upstox connection")
+    try:
+        saved_token = st.secrets["UPSTOX_ACCESS_TOKEN"]
+    except Exception:
+        saved_token = ""
+    token = st.text_input("Upstox Access Token", type="password", value=saved_token)
+    st.caption("Token ko GitHub code mein kabhi paste mat karna. Access token expire ho sakta hai.")
+    st.divider()
+    st.subheader("Index instrument keys")
+    nifty_key = st.text_input("NIFTY 50 key", "NSE_INDEX|Nifty 50")
+    bank_key = st.text_input("BANK NIFTY key", "NSE_INDEX|Nifty Bank")
+    sensex_key = st.text_input("SENSEX key", "BSE_INDEX|SENSEX")
+    st.divider()
+    st.subheader("Scanner controls")
+    scan_stocks = st.checkbox("Scan Top 50 NSE stocks", True)
+    scan_indices = st.checkbox("Scan NIFTY / BANK NIFTY / SENSEX", True)
+    include_intraday = st.checkbox("Intraday strategy (1m / 5m / 15m)", True)
+    include_hourly = st.checkbox("Time-series strategy (1H / 4H)", True)
+    include_daily = st.checkbox("Daily momentum strategy (1D)", True)
+    st.caption("No auto-orders. All signals are for manual review / paper trading.")
 
-            if tr.get("status") in ("LIVE", "T1 HIT"):
-                if tr.get("side") == "BUY":
-                    if cur_ltp >= tr["t2"]:
-                        tr["status"] = "T2 HIT"
-                        tr["hit_price"] = round(cur_ltp, 2)
-                        vault["fx_event"] = {"id": f"fx_{tr['uid']}_t2", "type": "TARGET"}
-                    elif cur_ltp >= tr["t1"] and tr["status"] == "LIVE":
-                        tr["status"] = "T1 HIT"
-                        tr["hit_price"] = round(cur_ltp, 2)
-                        vault["fx_event"] = {"id": f"fx_{tr['uid']}_t1", "type": "TARGET"}
-                    elif cur_ltp <= tr["sl"] and tr["status"] == "LIVE":
-                        tr["status"] = "SL HIT"
-                        tr["hit_price"] = round(cur_ltp, 2)
-                        vault["fx_event"] = {"id": f"fx_{tr['uid']}_sl", "type": "SL"}
-                else:
-                    if cur_ltp <= tr["t2"]:
-                        tr["status"] = "T2 HIT"
-                        tr["hit_price"] = round(cur_ltp, 2)
-                        vault["fx_event"] = {"id": f"fx_{tr['uid']}_t2", "type": "TARGET"}
-                    elif cur_ltp <= tr["t1"] and tr["status"] == "LIVE":
-                        tr["status"] = "T1 HIT"
-                        tr["hit_price"] = round(cur_ltp, 2)
-                        vault["fx_event"] = {"id": f"fx_{tr['uid']}_t1", "type": "TARGET"}
-                    elif cur_ltp >= tr["sl"] and tr["status"] == "LIVE":
-                        tr["status"] = "SL HIT"
-                        tr["hit_price"] = round(cur_ltp, 2)
-                        vault["fx_event"] = {"id": f"fx_{tr['uid']}_sl", "type": "SL"}
+col1,col2,col3 = st.columns(3)
+col1.metric("Market status", market_state())
+col2.metric("Scanner", "Upstox API" if token else "Token required")
+col3.metric("Strategies", "3 active")
 
-        btst_tmp = []
-        hl_tmp = []
-        for (sym, tf_l), (name, is_idx, step, df) in results.items():
-            if tf_l == "1D":
-                ltp = float(df["Close"].iloc[-1])
-                h52 = float(df.attrs.get("52w_high", df["High"].max()))
-                l52 = float(df.attrs.get("52w_low", df["Low"].min()))
-                if ltp >= h52 * 0.992:
-                    hl_tmp.append({"name": name, "ltp": round(ltp, 2), "tag": "52W / ATH HIGH", "color": "#10b981"})
-                elif ltp <= l52 * 1.008:
-                    hl_tmp.append({"name": name, "ltp": round(ltp, 2), "tag": "52W / ATL LOW", "color": "#f87171"})
+st.warning("Safety: This app generates research signals only. It does not place orders. Targets are ATR-based scenarios, not guaranteed prices. Verify liquidity, spread, charges and the live quote before any trade.")
 
-            sig = evaluate_pure_ha_signal(symbol=sym, display_name=name, tf_label=tf_l, df=df, is_index=is_idx, step=step)
-            if not sig:
-                continue
+if "qp_signals" not in st.session_state:
+    st.session_state.qp_signals = read_log()
+if "qp_last_scan" not in st.session_state:
+    st.session_state.qp_last_scan = "Not scanned yet"
 
-            if tf_l == "1D":
-                btst_tmp.append(sig)
+scan_col, refresh_col = st.columns([1,3])
+with scan_col:
+    run_scan = st.button("🔍 RUN SCAN NOW", type="primary", use_container_width=True)
+with refresh_col:
+    st.caption(f"Last scan: {st.session_state.qp_last_scan} • Refresh manually to control API usage.")
 
-            tkey = sig["tkey"]
-            cur_tr = vault["active_tf_trades"].get(tkey)
-            if not cur_tr or cur_tr.get("status") in ("T2 HIT", "SL HIT"):
-                vault["active_tf_trades"][tkey] = sig
-                vault["weekly_ledger"].insert(0, sig)
-                vault["latest_alert"] = {
-                    "id": sig["uid"],
-                    "title": f"{sig['name']} ({sig['tf']}) — {sig['side']} {sig['opt_tag']}",
-                    "body": f"Entry ₹{sig['entry']} | T1 ₹{sig['t1']} | T2 ₹{sig['t2']} | SL ₹{sig['sl']}",
-                }
-
-        if btst_tmp:
-            vault["btst_list"] = btst_tmp[:15]
-        if hl_tmp:
-            existing_hl = {x["name"]: x for x in vault["high_low_list"]}
-            for item in hl_tmp:
-                existing_hl[item["name"]] = item
-            vault["high_low_list"] = list(existing_hl.values())[:24]
-
-        vault["weekly_ledger"] = vault["weekly_ledger"][:300]
-
-
-# ==========================================
-# RENDER CARDS HELPER
-# ==========================================
-def render_trade_card(tr):
-    st_val = tr.get("status", "LIVE")
-    cls = "qp-card "
-    if st_val in ("T1 HIT", "T2 HIT"):
-        cls += "qp-green"
-    elif st_val == "SL HIT":
-        cls += "qp-red"
+if run_scan:
+    if not token:
+        st.error("Sidebar mein Upstox Access Token enter karo.")
     else:
-        cls += "qp-buy" if tr.get("side") == "BUY" else "qp-sell"
+        try:
+            with st.spinner("Upstox candles fetch aur strategies evaluate ho rahi hain..."):
+                master = load_nse_master()
+                stock_keys = build_stock_keys(master)
+                universe = []
+                if scan_indices:
+                    universe += [
+                        ("NIFTY 50", nifty_key, True),
+                        ("BANK NIFTY", bank_key, True),
+                        ("SENSEX", sensex_key, True),
+                    ]
+                if scan_stocks:
+                    for sym in NIFTY_50:
+                        key = stock_keys.get(sym)
+                        if key: universe.append((sym,key,False))
+                found, errors, high_low = [], [], []
+                for name,key,is_index in universe:
+                    # Three distinct strategy families, each on its intended timeframe.
+                    requests_to_make = []
+                    if include_intraday:
+                        requests_to_make += [(tf,"intraday") for tf in ("1m","5m","15m")]
+                    if include_hourly:
+                        requests_to_make += [(tf,"trend") for tf in ("1H","4H")]
+                    if include_daily:
+                        requests_to_make += [("1D","daily")]
+                    for tf,kind in requests_to_make:
+                        try:
+                            df = fetch_candles(token,key,tf)
+                            if df.empty: continue
+                            if tf == "1D" and len(df) >= 30:
+                                last_px = float(df["Close"].iloc[-1])
+                                hi_52 = float(df["High"].tail(252).max())
+                                lo_52 = float(df["Low"].tail(252).min())
+                                if last_px >= hi_52 * 0.995:
+                                    high_low.append({"name": name, "price": round(last_px,2), "tag": "Near 52W HIGH"})
+                                elif last_px <= lo_52 * 1.005:
+                                    high_low.append({"name": name, "price": round(last_px,2), "tag": "Near 52W LOW"})
+                            sig = None
+                            if kind == "intraday":
+                                sig = strategy_intraday(name,name,tf,df)
+                            elif kind == "trend":
+                                sig = strategy_timeseries(name,name,tf,df)
+                            elif kind == "daily" and not is_index:
+                                sig = strategy_stock_momentum(name,name,df)
+                            if sig: 
+                                sig["instrument_key"] = key
+                                found.append(sig)
+                        except Exception as e:
+                            errors.append(f"{name} {tf}: {e}")
+                # De-duplicate same symbol/strategy/timeframe/direction; append to daily journal.
+                old = st.session_state.qp_signals
+                seen = {x.get("uid") for x in old}
+                fresh = [x for x in found if x["uid"] not in seen]
+                st.session_state.qp_signals = (fresh + old)[:500]
+                save_log(st.session_state.qp_signals)
+                st.session_state.qp_last_scan = now_ist().strftime("%d-%b %H:%M:%S IST")
+                st.session_state.qp_high_low = high_low
+                if fresh:
+                    st.toast(f"{len(fresh)} new QuantPulse signal(s) found", icon="🔔")
+                st.success(f"Scan complete: {len(found)} signals found; {len(fresh)} new signals.")
+                if errors:
+                    with st.expander(f"Data/API warnings ({len(errors)})"):
+                        st.write("\n".join(errors[:40]))
+        except Exception as e:
+            st.error(f"Scan failed: {e}")
 
-    b_side = f'<span class="badge-buy">{tr.get("side", "")} {tr.get("opt_tag", "")}</span>' if tr.get("side") == "BUY" else f'<span class="badge-sell">{tr.get("side", "")} {tr.get("opt_tag", "")}</span>'
-    hit_txt = f' @ ₹{tr["hit_price"]}' if tr.get("hit_price") else ""
+if "qp_high_low" not in st.session_state:
+    st.session_state.qp_high_low = []
 
-    html = (
-        f'<div class="{cls}">'
-        f'<div>'
-        f'<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">'
-        f'<span style="font-size:15px;font-weight:900;color:#fff;">{tr.get("name", "")}</span>'
-        f'<span class="badge-tf">{tr.get("tf", "")}</span>'
-        f'{b_side}'
-        f'<span class="badge-st">{st_val}{hit_txt}</span>'
-        f'</div>'
-        f'<div style="font-size:11px;color:#cbd5e1;margin-top:4px;">{tr.get("reason", "")} • {tr.get("horizon", "")} • {tr.get("time_str", "")}</div>'
-        f'</div>'
-        f'<div class="qp-mono" style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;font-weight:800;">'
-        f'<div><span style="color:#94a3b8;">ENTRY</span><br><span style="color:#fff;">₹{tr.get("entry", 0)}</span></div>'
-        f'<div><span style="color:#94a3b8;">LTP</span><br><span style="color:#38bdf8;">₹{tr.get("ltp", 0)}</span></div>'
-        f'<div><span style="color:#94a3b8;">T1</span><br><span style="color:#34d399;">₹{tr.get("t1", 0)}</span></div>'
-        f'<div><span style="color:#94a3b8;">T2</span><br><span style="color:#10b981;">₹{tr.get("t2", 0)}</span></div>'
-        f'<div><span style="color:#94a3b8;">SL</span><br><span style="color:#f87171;">₹{tr.get("sl", 0)}</span></div>'
-        f'</div>'
-        f'</div>'
-    )
-    st.markdown(html, unsafe_allow_html=True)
+tab1,tab2,tab3,tab4,tab5,tab6 = st.tabs([
+    "📊 INDICES / ALL SIGNALS","📈 TOP 50 STOCKS","🌙 BTST / DAILY","🚀 52W HIGH-LOW","🗂️ 7-DAY LOG","ℹ️ STRATEGY RULES"
+])
+signals = st.session_state.qp_signals
+with tab1:
+    rows = [s for s in signals if s["name"] in ("NIFTY 50", "BANK NIFTY", "SENSEX")]
+    if not rows: st.info("No index signal. Run scan; NO TRADE is a valid result.")
+    for s in rows[:100]: render_signal(s)
+with tab2:
+    rows = [s for s in signals if s["name"] not in ("NIFTY 50", "BANK NIFTY", "SENSEX")]
+    if not rows: st.info("No Top 50 stock signal yet.")
+    for s in rows[:100]: render_signal(s)
+with tab3:
+    rows = [s for s in signals if s["tf"] == "1D"]
+    if not rows: st.info("No daily / BTST setup.")
+    for s in rows[:100]: render_signal(s)
+with tab4:
+    if st.session_state.qp_high_low:
+        st.dataframe(pd.DataFrame(st.session_state.qp_high_low), use_container_width=True, hide_index=True)
+    else:
+        st.info("52-week high/low list will populate after a scan with daily data.")
+with tab5:
+    if signals:
+        df_log = pd.DataFrame(signals)
+        cols = [c for c in ["time_str","name","strategy","tf","side","entry","sl","t1","t2","status","reason"] if c in df_log]
+        st.dataframe(df_log[cols], use_container_width=True, hide_index=True)
+        st.download_button("Download today's signal log (CSV)", df_log[cols].to_csv(index=False), "quantpulse_signals.csv", "text/csv")
+    else:
+        st.info("Today's signal history will appear here.")
 
+with tab6:
+    st.markdown("""
+    **1. Time-Series Momentum (1H / 4H)**  
+    BUY/SELL only when price closes beyond the previous 20-bar high/low and 5-bar direction agrees. Historical intraday candle availability is limited by Upstox API.
 
-# ==========================================
-# MAIN LIVE FRAGMENT (4-SEC SMOOTH REFRESH)
-# ==========================================
-@st.fragment(run_every=4)
-def live_terminal():
-    vault, week_key, week_label = load_weekly_vault()
-    run_fast_scan_cycle(vault)
-    save_weekly_vault(vault)
-    render_browser_vault_and_fx(vault, week_key)
+    **2. Stock Momentum (1D)**  
+    Daily close breaks the previous 20-day high/low and current volume is at least 1.3× the prior 20-day average.
 
-    mkt_open, mkt_msg = is_indian_market_open()
-    spots = vault["last_spots"]
+    **3. Intraday Momentum (5m / 15m)**  
+    First 15 minutes define the opening range. A later completed candle closes outside that range with relative volume confirmation.
 
-    idx_html = ""
-    for idx in FNO_ASSETS:
-        ltp, prev = spots.get(idx["id"], (0.0, 0.0))
-        chg = ltp - prev
-        pct = (chg / prev * 100.0) if prev else 0.0
-        col = "#34d399" if chg >= 0 else "#f87171"
-        idx_html += (
-            f'<div class="qp-idx-box">'
-            f'<span style="font-size:11px;font-weight:800;color:#94a3b8;">{idx["name"]}</span>'
-            f'<span class="qp-mono" style="font-size:13px;font-weight:900;color:#fff;">{ltp:,.2f}</span>'
-            f'<span class="qp-mono" style="font-size:11px;font-weight:800;color:{col};">{chg:+.2f} ({pct:+.2f}%)</span>'
-            f'</div>'
-        )
+    **Risk model**  
+    Stop and targets are ATR / recent-swing estimates using actual OHLC prices. They do not guarantee execution or profit. For cash equity, short signals are intraday-only; do not carry short positions overnight.
 
-    st.markdown(
-        f'<div class="qp-topbar">'
-        f'<div><span class="live-dot"></span><span style="font-size:16px;font-weight:900;color:#38bdf8;">QUANTPULSE PRO</span> '
-        f'<span style="font-size:11px;color:#94a3b8;font-weight:700;">• {mkt_msg} • {week_label}</span></div>'
-        f'<div style="display:flex;gap:8px;flex-wrap:wrap;">{idx_html}</div>'
-        f'</div>',
-        unsafe_allow_html=True,
-    )
+    **Data limits**  
+    Upstox V3 intraday candles are for the current trading day. Historical minute/hour candles have API lookback limits; daily candles have longer history. Missing or stale data must be treated as NO TRADE.
+    """)
 
-    if "qp_tab" not in st.session_state:
-        st.session_state["qp_tab"] = "INDICES"
-
-    c1, c2, c3, c4, c5 = st.columns(5)
-    with c1:
-        if st.button("📊 INDICES (CE/PE)", type="primary" if st.session_state["qp_tab"] == "INDICES" else "secondary"):
-            st.session_state["qp_tab"] = "INDICES"
-    with c2:
-        if st.button("📈 TOP 50 STOCKS", type="primary" if st.session_state["qp_tab"] == "STOCKS" else "secondary"):
-            st.session_state["qp_tab"] = "STOCKS"
-    with c3:
-        if st.button("🌙 BTST SETUPS", type="primary" if st.session_state["qp_tab"] == "BTST" else "secondary"):
-            st.session_state["qp_tab"] = "BTST"
-    with c4:
-        if st.button("🚀 52W / ATH-ATL", type="primary" if st.session_state["qp_tab"] == "HL" else "secondary"):
-            st.session_state["qp_tab"] = "HL"
-    with c5:
-        if st.button(f"🗂️ 7-DAY LOG ({len(vault['weekly_ledger'])})", type="primary" if st.session_state["qp_tab"] == "LOG" else "secondary"):
-            st.session_state["qp_tab"] = "LOG"
-
-    tab = st.session_state["qp_tab"]
-    active_list = list(vault["active_tf_trades"].values())
-
-    if tab == "INDICES":
-        idx_trades = [t for t in active_list if t.get("is_index")]
-        if not idx_trades:
-            st.info("Scanning NIFTY 50, BANK NIFTY & SENSEX across 1m, 5m, 15m, 30m, 1D for Pure Heikin-Ashi setups...")
-        for tr in sorted(idx_trades, key=lambda x: x.get("sort_ts", 0), reverse=True):
-            render_trade_card(tr)
-
-    elif tab == "STOCKS":
-        stk_trades = [t for t in active_list if not t.get("is_index")]
-        if not stk_trades:
-            st.info("Scanning Top 50 NSE Stocks in fast batches... Matching Heikin-Ashi setups will appear here.")
-        for tr in sorted(stk_trades, key=lambda x: x.get("sort_ts", 0), reverse=True):
-            render_trade_card(tr)
-
-    elif tab == "BTST":
-        if not vault["btst_list"]:
-            st.info("Checking 1D Heikin-Ashi swing setups for BTST...")
-        for tr in vault["btst_list"]:
-            render_trade_card(tr)
-
-    elif tab == "HL":
-        if not vault["high_low_list"]:
-            st.info("Scanning Top 50 Stocks for 52-Week & All-Time High/Low breakouts...")
-        else:
-            chips = "".join(
-                f'<div class="hl-chip"><span>{x["name"]}</span><span class="qp-mono" style="color:{x["color"]};">₹{x["ltp"]} • {x["tag"]}</span></div>'
-                for x in vault["high_low_list"]
-            )
-            st.markdown(f'<div class="hl-grid">{chips}</div>', unsafe_allow_html=True)
-
-    elif tab == "LOG":
-        if not vault["weekly_ledger"]:
-            st.info("No trades logged yet in this Mon–Sun week.")
-        for tr in vault["weekly_ledger"]:
-            render_trade_card(tr)
-
-
-live_terminal()
+st.caption("QuantPulse Pro • Upstox API • Manual scan • Paper signals only • Never treat a signal as an instruction to trade blindly.")
