@@ -100,6 +100,12 @@ TF_TARGET_CFG = {
 
 TF_CACHE_TTL = {"1m": 12, "5m": 45, "15m": 90, "30m": 180, "1D": 600}
 
+REQUIRED_TRADE_KEYS = {"uid", "symbol", "name", "tf", "side", "entry", "ltp", "t1", "t2", "sl", "status", "sort_ts"}
+
+
+def is_valid_trade(tr):
+    return isinstance(tr, dict) and REQUIRED_TRADE_KEYS.issubset(tr.keys())
+
 
 def get_ist_now():
     return datetime.now(timezone(timedelta(hours=5, minutes=30)))
@@ -150,14 +156,14 @@ def get_global_vault():
 
 def _vault_filepath(week_key):
     os.makedirs(".qp_vault", exist_ok=True)
-    return f".qp_vault/ha_pure_v7_{week_key}.json"
+    return f".qp_vault/ha_pure_v8_{week_key}.json"
 
 
 def cleanup_previous_weeks(current_week_key):
     try:
         if not os.path.exists(".qp_vault"):
             return
-        keep_name = f"ha_pure_v7_{current_week_key}.json"
+        keep_name = f"ha_pure_v8_{current_week_key}.json"
         for fname in os.listdir(".qp_vault"):
             if fname != keep_name and not fname.endswith(".tmp"):
                 os.remove(os.path.join(".qp_vault", fname))
@@ -169,16 +175,14 @@ def merge_vault_records(vault, external_data):
     if not external_data or not isinstance(external_data, dict):
         return False
     changed = False
-    ext_ledger = external_data.get("weekly_ledger", [])
-    ext_active = external_data.get("active_tf_trades", {})
+    ext_ledger = [x for x in external_data.get("weekly_ledger", []) if is_valid_trade(x)]
+    ext_active = {k: v for k, v in external_data.get("active_tf_trades", {}).items() if is_valid_trade(v)}
 
-    existing_map = {item["uid"]: item for item in vault["weekly_ledger"] if "uid" in item}
+    existing_map = {item["uid"]: item for item in vault["weekly_ledger"] if is_valid_trade(item)}
     status_rank = {"LIVE": 1, "T1 HIT": 2, "T2 HIT": 3, "SL HIT": 4}
 
     for item in ext_ledger:
-        uid = item.get("uid")
-        if not uid:
-            continue
+        uid = item["uid"]
         if uid not in existing_map:
             vault["weekly_ledger"].append(item)
             existing_map[uid] = item
@@ -190,7 +194,7 @@ def merge_vault_records(vault, external_data):
                 changed = True
 
     for tkey, tr in ext_active.items():
-        uid = tr.get("uid")
+        uid = tr["uid"]
         if tkey not in vault["active_tf_trades"]:
             vault["active_tf_trades"][tkey] = existing_map.get(uid, tr)
             changed = True
@@ -206,6 +210,10 @@ def load_weekly_vault():
     week_key, week_label = get_mon_to_sun_week_key()
 
     with vault["lock"]:
+        # Sanitize any legacy malformed records already in memory
+        vault["active_tf_trades"] = {k: v for k, v in vault["active_tf_trades"].items() if is_valid_trade(v)}
+        vault["weekly_ledger"] = [x for x in vault["weekly_ledger"] if is_valid_trade(x)]
+
         if vault["week_key"] != week_key:
             vault["week_key"] = week_key
             vault["week_label"] = week_label
@@ -283,7 +291,7 @@ def render_browser_vault_and_fx(vault, week_key):
     components.html(f"""
     <script>
       (function() {{
-        const KEY = "qp_ha_pure_v7_{week_key}";
+        const KEY = "qp_ha_pure_v8_{week_key}";
         const serverB64 = "{encoded}";
         const serverCount = {server_count};
         const savedB64 = localStorage.getItem(KEY);
@@ -321,8 +329,8 @@ def render_browser_vault_and_fx(vault, week_key):
         }} catch(e) {{}}
 
         const alertId = "{alert_id}";
-        if (alertId && localStorage.getItem("qp_ha_alert_v7") !== alertId) {{
-          localStorage.setItem("qp_ha_alert_v7", alertId);
+        if (alertId && localStorage.getItem("qp_ha_alert_v8") !== alertId) {{
+          localStorage.setItem("qp_ha_alert_v8", alertId);
           try {{
             if ("Notification" in window && Notification.permission === "granted") {{
               new Notification("{alert_title}", {{ body: "{alert_body}", requireInteraction: true }});
@@ -332,8 +340,8 @@ def render_browser_vault_and_fx(vault, week_key):
 
         const fxId = "{fx_id}";
         const fxType = "{fx_type}";
-        if (fxId && localStorage.getItem("qp_ha_fx_v7") !== fxId) {{
-          localStorage.setItem("qp_ha_fx_v7", fxId);
+        if (fxId && localStorage.getItem("qp_ha_fx_v8") !== fxId) {{
+          localStorage.setItem("qp_ha_fx_v8", fxId);
           const doc = window.parent.document;
           const styleId = "qp_fx_anim_style";
           if (!doc.getElementById(styleId)) {{
@@ -460,13 +468,10 @@ def evaluate_pure_ha_signal(symbol, display_name, tf_label, df, is_index=False, 
     ha = compute_heikin_ashi(df)
     ltp = float(df["Close"].iloc[-1])
 
-    # Support & Resistance from last 25 candles
     recent = df.iloc[-26:-1]
     res_lvl = float(recent["High"].max())
     sup_lvl = float(recent["Low"].min())
 
-    # Pattern 1: 2+ consecutive same-color HA candles -> opposite color pivot candle -> breakout close
-    # Pattern 2: Strong Trend Continuation / Pullback Rejection off S/R
     c_prev2 = bool(ha["Green"].iloc[-4])
     c_prev1 = bool(ha["Green"].iloc[-3])
     pivot_green = bool(ha["Green"].iloc[-2])
@@ -479,15 +484,12 @@ def evaluate_pure_ha_signal(symbol, display_name, tf_label, df, is_index=False, 
     side = None
     reason = ""
 
-    # Bullish Reversal Breakout: 2+ Red HA -> 1 Green HA pivot -> Close above pivot high (or near Support bounce)
     if (not c_prev2) and (not c_prev1) and pivot_green and curr_green and curr_close > pivot_high:
         side = "BUY"
         reason = "HA Reversal Breakout + S/R"
-    # Bearish Reversal Breakdown: 2+ Green HA -> 1 Red HA pivot -> Close below pivot low
     elif c_prev2 and c_prev1 and (not pivot_green) and (not curr_green) and curr_close < pivot_low:
         side = "SELL"
         reason = "HA Reversal Breakdown + S/R"
-    # Method 2: 3 consecutive strong momentum HA candles breaking S/R
     elif c_prev2 and c_prev1 and pivot_green and curr_green and ltp >= res_lvl * 0.9985:
         side = "BUY"
         reason = "HA Momentum + Resistance Breakout"
@@ -549,12 +551,10 @@ def evaluate_pure_ha_signal(symbol, display_name, tf_label, df, is_index=False, 
 def run_fast_scan_cycle(vault):
     tasks = []
 
-    # 1. Always scan all 3 indices across 5 TFs (15 fast cached calls)
     for idx in FNO_ASSETS:
         for tf_label, interval, rng in TIMEFRAMES:
             tasks.append((idx["yf"], idx["name"], tf_label, interval, rng, True, idx["step"]))
 
-    # 2. Scan 12 stocks per cycle in rotation (full 50 stocks complete in 4 fast cycles without freezing startup!)
     offset = vault.get("scan_offset", 0)
     batch_stocks = NIFTY_50_STOCKS[offset: offset + 12]
     vault["scan_offset"] = 0 if (offset + 12) >= len(NIFTY_50_STOCKS) else (offset + 12)
@@ -579,9 +579,7 @@ def run_fast_scan_cycle(vault):
             except Exception:
                 pass
 
-    now_ist = get_ist_now()
     with vault["lock"]:
-        # Update spot tickers
         for idx in FNO_ASSETS:
             item = results.get((idx["yf"], "1m")) or results.get((idx["yf"], "5m"))
             if item:
@@ -590,16 +588,20 @@ def run_fast_scan_cycle(vault):
                 prev = float(df.attrs.get("prev_close", ltp))
                 vault["last_spots"][idx["id"]] = (ltp, prev)
 
-        # Update existing active trades (T1 / T2 / SL check)
         for tkey, tr in list(vault["active_tf_trades"].items()):
-            item = results.get((tr["symbol"], "1m")) or results.get((tr["symbol"], tr["tf"]))
+            sym = tr.get("symbol")
+            tf = tr.get("tf")
+            if not sym or not tf:
+                vault["active_tf_trades"].pop(tkey, None)
+                continue
+            item = results.get((sym, "1m")) or results.get((sym, tf))
             if not item:
                 continue
             cur_ltp = float(item[3]["Close"].iloc[-1])
             tr["ltp"] = round(cur_ltp, 2)
 
-            if tr["status"] in ("LIVE", "T1 HIT"):
-                if tr["side"] == "BUY":
+            if tr.get("status") in ("LIVE", "T1 HIT"):
+                if tr.get("side") == "BUY":
                     if cur_ltp >= tr["t2"]:
                         tr["status"] = "T2 HIT"
                         tr["hit_price"] = round(cur_ltp, 2)
@@ -626,11 +628,9 @@ def run_fast_scan_cycle(vault):
                         tr["hit_price"] = round(cur_ltp, 2)
                         vault["fx_event"] = {"id": f"fx_{tr['uid']}_sl", "type": "SL"}
 
-        # Evaluate new setups
         btst_tmp = []
         hl_tmp = []
         for (sym, tf_l), (name, is_idx, step, df) in results.items():
-            # Check 52W / ATH-ATL on 1D
             if tf_l == "1D":
                 ltp = float(df["Close"].iloc[-1])
                 h52 = float(df.attrs.get("52w_high", df["High"].max()))
@@ -649,7 +649,7 @@ def run_fast_scan_cycle(vault):
 
             tkey = sig["tkey"]
             cur_tr = vault["active_tf_trades"].get(tkey)
-            if not cur_tr or cur_tr["status"] in ("T2 HIT", "SL HIT"):
+            if not cur_tr or cur_tr.get("status") in ("T2 HIT", "SL HIT"):
                 vault["active_tf_trades"][tkey] = sig
                 vault["weekly_ledger"].insert(0, sig)
                 vault["latest_alert"] = {
@@ -673,35 +673,35 @@ def run_fast_scan_cycle(vault):
 # RENDER CARDS HELPER
 # ==========================================
 def render_trade_card(tr):
-    st_val = tr["status"]
+    st_val = tr.get("status", "LIVE")
     cls = "qp-card "
     if st_val in ("T1 HIT", "T2 HIT"):
         cls += "qp-green"
     elif st_val == "SL HIT":
         cls += "qp-red"
     else:
-        cls += "qp-buy" if tr["side"] == "BUY" else "qp-sell"
+        cls += "qp-buy" if tr.get("side") == "BUY" else "qp-sell"
 
-    b_side = f'<span class="badge-buy">{tr["side"]} {tr.get("opt_tag", "")}</span>' if tr["side"] == "BUY" else f'<span class="badge-sell">{tr["side"]} {tr.get("opt_tag", "")}</span>'
+    b_side = f'<span class="badge-buy">{tr.get("side", "")} {tr.get("opt_tag", "")}</span>' if tr.get("side") == "BUY" else f'<span class="badge-sell">{tr.get("side", "")} {tr.get("opt_tag", "")}</span>'
     hit_txt = f' @ ₹{tr["hit_price"]}' if tr.get("hit_price") else ""
 
     html = (
         f'<div class="{cls}">'
         f'<div>'
         f'<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">'
-        f'<span style="font-size:15px;font-weight:900;color:#fff;">{tr["name"]}</span>'
-        f'<span class="badge-tf">{tr["tf"]}</span>'
+        f'<span style="font-size:15px;font-weight:900;color:#fff;">{tr.get("name", "")}</span>'
+        f'<span class="badge-tf">{tr.get("tf", "")}</span>'
         f'{b_side}'
         f'<span class="badge-st">{st_val}{hit_txt}</span>'
         f'</div>'
-        f'<div style="font-size:11px;color:#cbd5e1;margin-top:4px;">{tr["reason"]} • {tr["horizon"]} • {tr["time_str"]}</div>'
+        f'<div style="font-size:11px;color:#cbd5e1;margin-top:4px;">{tr.get("reason", "")} • {tr.get("horizon", "")} • {tr.get("time_str", "")}</div>'
         f'</div>'
         f'<div class="qp-mono" style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;font-weight:800;">'
-        f'<div><span style="color:#94a3b8;">ENTRY</span><br><span style="color:#fff;">₹{tr["entry"]}</span></div>'
-        f'<div><span style="color:#94a3b8;">LTP</span><br><span style="color:#38bdf8;">₹{tr["ltp"]}</span></div>'
-        f'<div><span style="color:#94a3b8;">T1</span><br><span style="color:#34d399;">₹{tr["t1"]}</span></div>'
-        f'<div><span style="color:#94a3b8;">T2</span><br><span style="color:#10b981;">₹{tr["t2"]}</span></div>'
-        f'<div><span style="color:#94a3b8;">SL</span><br><span style="color:#f87171;">₹{tr["sl"]}</span></div>'
+        f'<div><span style="color:#94a3b8;">ENTRY</span><br><span style="color:#fff;">₹{tr.get("entry", 0)}</span></div>'
+        f'<div><span style="color:#94a3b8;">LTP</span><br><span style="color:#38bdf8;">₹{tr.get("ltp", 0)}</span></div>'
+        f'<div><span style="color:#94a3b8;">T1</span><br><span style="color:#34d399;">₹{tr.get("t1", 0)}</span></div>'
+        f'<div><span style="color:#94a3b8;">T2</span><br><span style="color:#10b981;">₹{tr.get("t2", 0)}</span></div>'
+        f'<div><span style="color:#94a3b8;">SL</span><br><span style="color:#f87171;">₹{tr.get("sl", 0)}</span></div>'
         f'</div>'
         f'</div>'
     )
@@ -721,7 +721,6 @@ def live_terminal():
     mkt_open, mkt_msg = is_indian_market_open()
     spots = vault["last_spots"]
 
-    # TOP BAR
     idx_html = ""
     for idx in FNO_ASSETS:
         ltp, prev = spots.get(idx["id"], (0.0, 0.0))
@@ -769,17 +768,17 @@ def live_terminal():
     active_list = list(vault["active_tf_trades"].values())
 
     if tab == "INDICES":
-        idx_trades = [t for t in active_list if t["is_index"]]
+        idx_trades = [t for t in active_list if t.get("is_index")]
         if not idx_trades:
             st.info("Scanning NIFTY 50, BANK NIFTY & SENSEX across 1m, 5m, 15m, 30m, 1D for Pure Heikin-Ashi setups...")
-        for tr in sorted(idx_trades, key=lambda x: x["sort_ts"], reverse=True):
+        for tr in sorted(idx_trades, key=lambda x: x.get("sort_ts", 0), reverse=True):
             render_trade_card(tr)
 
     elif tab == "STOCKS":
-        stk_trades = [t for t in active_list if not t["is_index"]]
+        stk_trades = [t for t in active_list if not t.get("is_index")]
         if not stk_trades:
             st.info("Scanning Top 50 NSE Stocks in fast batches... Matching Heikin-Ashi setups will appear here.")
-        for tr in sorted(stk_trades, key=lambda x: x["sort_ts"], reverse=True):
+        for tr in sorted(stk_trades, key=lambda x: x.get("sort_ts", 0), reverse=True):
             render_trade_card(tr)
 
     elif tab == "BTST":
