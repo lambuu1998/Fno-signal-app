@@ -25,198 +25,32 @@ VAULT_FILE = "quantpulse_7d_vault.json"
 
 st.markdown("""
 <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap');
-
-    html, body, [class*="css"] {
-        font-family: 'Inter', sans-serif;
-        background-color: #090b10;
-        color: #e2e8f0;
-    }
-    .block-container {
-        padding-top: 0.7rem !important;
-        padding-bottom: 1.5rem !important;
-        max-width: 1400px !important;
-    }
-    header, footer, #MainMenu, [data-testid="stStatusWidget"] {
-        visibility: hidden !important;
-        display: none !important;
-    }
-    [data-testid="stAppViewBlockContainer"], .element-container, .stMarkdown {
-        opacity: 1 !important;
-        transition: none !important;
-    }
-
-    /* Compact Top Bar */
-    .qp-bar {
-        background: #111622;
-        border: 1px solid #1e293b;
-        border-radius: 10px;
-        padding: 10px 16px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 10px;
-    }
-    .qp-logo {
-        font-size: 1.15rem;
-        font-weight: 800;
-        color: #f8fafc;
-        letter-spacing: -0.3px;
-    }
-    .qp-live-dot {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.72rem;
-        color: #10b981;
-        background: rgba(16, 185, 129, 0.12);
-        border: 1px solid rgba(16, 185, 129, 0.35);
-        padding: 3px 10px;
-        border-radius: 999px;
-    }
-
-    /* Clean Swipeable Tabs */
-    .stTabs [data-baseweb="tab-list"] {
-        gap: 8px;
-        background-color: #0f141f;
-        padding: 5px;
-        border-radius: 10px;
-        border: 1px solid #1e293b;
-    }
-    .stTabs [data-baseweb="tab"] {
-        flex: 1;
-        justify-content: center;
-        height: 40px;
-        border-radius: 8px;
-        font-weight: 700;
-        font-size: 0.88rem;
-        color: #94a3b8;
-        background: transparent;
-        border: none !important;
-    }
-    .stTabs [aria-selected="true"] {
-        background: #2563eb !important;
-        color: #ffffff !important;
-    }
-    .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] {
-        display: none !important;
-    }
-
-    /* Section Header */
-    .sec-hdr {
-        font-size: 0.8rem;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: #94a3b8;
-        margin: 10px 0 6px 2px;
-    }
-
-    /* Slim Active Signal Strip */
-    .live-strip {
-        background: #101520;
-        border: 1px solid #1e293b;
-        border-radius: 8px;
-        padding: 8px 12px;
-        margin-bottom: 6px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 8px;
-    }
-    .strip-buy { border-left: 4px solid #10b981; }
-    .strip-sell { border-left: 4px solid #ef4444; }
-
-    .st-sym { font-weight: 800; font-size: 0.92rem; color: #f8fafc; }
-    .st-tf {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.68rem;
-        background: #1e293b;
-        color: #38bdf8;
-        padding: 2px 6px;
-        border-radius: 4px;
-        margin-left: 5px;
-    }
-    .st-time {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.7rem;
-        color: #94a3b8;
-        margin-left: 8px;
-    }
-    .badge-buy {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.72rem;
-        font-weight: 800;
-        color: #10b981;
-        background: rgba(16, 185, 129, 0.14);
-        padding: 2px 7px;
-        border-radius: 4px;
-        margin-left: 6px;
-    }
-    .badge-sell {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.72rem;
-        font-weight: 800;
-        color: #ef4444;
-        background: rgba(239, 68, 68, 0.14);
-        padding: 2px 7px;
-        border-radius: 4px;
-        margin-left: 6px;
-    }
-    .st-nums {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.8rem;
-        color: #cbd5e1;
-        display: flex;
-        gap: 12px;
-        align-items: center;
-    }
-
-    /* Ultra-Slim Completed Strip (Green = Target Hit, Red = SL Hit) */
-    .hit-green {
-        background: rgba(16, 185, 129, 0.16);
-        border: 1px solid rgba(16, 185, 129, 0.55);
-        border-left: 5px solid #10b981;
-        border-radius: 7px;
-        padding: 7px 12px;
-        margin-bottom: 5px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 6px;
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.78rem;
-    }
-    .hit-red {
-        background: rgba(239, 68, 68, 0.16);
-        border: 1px solid rgba(239, 68, 68, 0.55);
-        border-left: 5px solid #ef4444;
-        border-radius: 7px;
-        padding: 7px 12px;
-        margin-bottom: 5px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 6px;
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.78rem;
-    }
-    .hit-time-tag {
-        font-size: 0.69rem;
-        color: #94a3b8;
-        display: block;
-        margin-top: 2px;
-    }
-    .empty-msg {
-        background: #0f141f;
-        border: 1px dashed #263042;
-        border-radius: 8px;
-        padding: 14px;
-        text-align: center;
-        color: #64748b;
-        font-size: 0.82rem;
-    }
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap');
+html, body, [class*="css"] { font-family: 'Inter', sans-serif; background-color: #090b10; color: #e2e8f0; }
+.block-container { padding-top: 0.7rem !important; padding-bottom: 1.5rem !important; max-width: 1400px !important; }
+header, footer, #MainMenu, [data-testid="stStatusWidget"] { visibility: hidden !important; display: none !important; }
+[data-testid="stAppViewBlockContainer"], .element-container, .stMarkdown { opacity: 1 !important; transition: none !important; }
+.qp-bar { background: #111622; border: 1px solid #1e293b; border-radius: 10px; padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.qp-logo { font-size: 1.15rem; font-weight: 800; color: #f8fafc; letter-spacing: -0.3px; }
+.qp-live-dot { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: #10b981; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); padding: 3px 10px; border-radius: 999px; }
+.stTabs [data-baseweb="tab-list"] { gap: 8px; background-color: #0f141f; padding: 5px; border-radius: 10px; border: 1px solid #1e293b; }
+.stTabs [data-baseweb="tab"] { flex: 1; justify-content: center; height: 40px; border-radius: 8px; font-weight: 700; font-size: 0.88rem; color: #94a3b8; background: transparent; border: none !important; }
+.stTabs [aria-selected="true"] { background: #2563eb !important; color: #ffffff !important; }
+.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none !important; }
+.sec-hdr { font-size: 0.8rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; margin: 10px 0 6px 2px; }
+.live-strip { background: #101520; border: 1px solid #1e293b; border-radius: 8px; padding: 8px 12px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.strip-buy { border-left: 4px solid #10b981; }
+.strip-sell { border-left: 4px solid #ef4444; }
+.st-sym { font-weight: 800; font-size: 0.92rem; color: #f8fafc; }
+.st-tf { font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; background: #1e293b; color: #38bdf8; padding: 2px 6px; border-radius: 4px; margin-left: 5px; }
+.st-time { font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; color: #94a3b8; margin-left: 6px; }
+.badge-buy { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; font-weight: 800; color: #10b981; background: rgba(16, 185, 129, 0.14); padding: 2px 7px; border-radius: 4px; margin-left: 6px; }
+.badge-sell { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; font-weight: 800; color: #ef4444; background: rgba(239, 68, 68, 0.14); padding: 2px 7px; border-radius: 4px; margin-left: 6px; }
+.st-nums { font-family: 'JetBrains Mono', monospace; font-size: 0.79rem; color: #cbd5e1; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.hit-green { background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.55); border-left: 5px solid #10b981; border-radius: 7px; padding: 7px 12px; margin-bottom: 5px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; }
+.hit-red { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.55); border-left: 5px solid #ef4444; border-radius: 7px; padding: 7px 12px; margin-bottom: 5px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; }
+.hit-time-tag { font-size: 0.68rem; color: #94a3b8; display: block; margin-top: 2px; }
+.empty-msg { background: #0f141f; border: 1px dashed #263042; border-radius: 8px; padding: 14px; text-align: center; color: #64748b; font-size: 0.82rem; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -561,30 +395,21 @@ def start_background_worker():
 start_background_worker()
 
 # ==========================================
-# 6. SILENT 1-SECOND LIVE UI FRAGMENT
+# 6. SILENT 1-SECOND LIVE UI FRAGMENT (ZERO RAW HTML BUG)
 # ==========================================
 def render_live_strip(sig):
     is_buy = "BUY" in sig["direction"]
     cls = "strip-buy" if is_buy else "strip-sell"
     bdg = "badge-buy" if is_buy else "badge-sell"
     sig_time = sig.get("time", "")
-    time_html = f'<span class="st-time">🕒 {sig_time}</span>' if sig_time else ""
-    st.markdown(f"""
-    <div class="live-strip {cls}">
-        <div>
-            <span class="st-sym">{sig['symbol']}</span>
-            <span class="st-tf">{sig['tf']}</span>
-            <span class="{bdg}">{sig['direction']}</span>
-            {time_html}
-        </div>
-        <div class="st-nums">
-            <span>LTP: <b style="color:#f8fafc;">₹{sig['ltp']}</b></span>
-            <span>ENT: ₹{sig['entry']}</span>
-            <span style="color:#10b981;">TGT: <b>₹{sig['target']}</b></span>
-            <span style="color:#ef4444;">SL: <b>₹{sig['sl']}</b></span>
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
+    t_str = f'<span class="st-time">🕒 {sig_time}</span>' if sig_time else ""
+    html_row = (
+        f'<div class="live-strip {cls}">'
+        f'<div><span class="st-sym">{sig["symbol"]}</span><span class="st-tf">{sig["tf"]}</span><span class="{bdg}">{sig["direction"]}</span>{t_str}</div>'
+        f'<div class="st-nums"><span>LTP: <b style="color:#f8fafc;">₹{sig["ltp"]}</b></span><span>ENT: ₹{sig["entry"]}</span><span style="color:#10b981;">TGT: <b>₹{sig["target"]}</b></span><span style="color:#ef4444;">SL: <b>₹{sig["sl"]}</b></span></div>'
+        f'</div>'
+    )
+    st.markdown(html_row, unsafe_allow_html=True)
 
 @st.fragment(run_every=1)
 def live_dashboard_fragment():
@@ -597,12 +422,8 @@ def live_dashboard_fragment():
     sl_hits = [x for x in history_7d if x.get("status") == "SL"]
 
     # Top Compact Header
-    st.markdown(f"""
-    <div class="qp-bar">
-        <div class="qp-logo">⚡ QuantPulse Pro</div>
-        <div class="qp-live-dot">● LIVE 1s | {vault.get('last_scan', '')} IST</div>
-    </div>
-    """, unsafe_allow_html=True)
+    header_html = f'<div class="qp-bar"><div class="qp-logo">⚡ QuantPulse Pro</div><div class="qp-live-dot">● LIVE 1s | {vault.get("last_scan", "")} IST</div></div>'
+    st.markdown(header_html, unsafe_allow_html=True)
 
     # 2 Clean Swipe / Tap Views
     tab_live, tab_hits = st.tabs([
@@ -636,19 +457,14 @@ def live_dashboard_fragment():
                 for item in tgt_hits:
                     in_t = item.get("time", "-")
                     out_t = item.get("hit_time", "-")
-                    st.markdown(f"""
-                    <div class="hit-green">
-                        <div>
-                            <b style="color:#f8fafc;">{item['symbol']}</b>
-                            <span class="st-tf">{item['tf']}</span>
-                            <span class="hit-time-tag">🕒 In: {in_t} → Hit: {out_t}</span>
-                        </div>
-                        <div style="color:#10b981; text-align:right;">
-                            ENT: ₹{item['entry']}<br>
-                            <b>TGT: ₹{item.get('hit_price', item['target'])}</b>
-                        </div>
-                    </div>
-                    """, unsafe_allow_html=True)
+                    hit_px = item.get("hit_price", item["target"])
+                    row_green = (
+                        f'<div class="hit-green">'
+                        f'<div><b style="color:#f8fafc;">{item["symbol"]}</b> <span class="st-tf">{item["tf"]}</span><span class="hit-time-tag">🕒 In: {in_t} → Hit: {out_t}</span></div>'
+                        f'<div style="color:#10b981; text-align:right;">ENT: ₹{item["entry"]}<br><b>TGT: ₹{hit_px}</b></div>'
+                        f'</div>'
+                    )
+                    st.markdown(row_green, unsafe_allow_html=True)
             else:
                 st.markdown('<div class="empty-msg">Abhi tak koi Target hit nahi hua</div>', unsafe_allow_html=True)
 
@@ -658,19 +474,14 @@ def live_dashboard_fragment():
                 for item in sl_hits:
                     in_t = item.get("time", "-")
                     out_t = item.get("hit_time", "-")
-                    st.markdown(f"""
-                    <div class="hit-red">
-                        <div>
-                            <b style="color:#f8fafc;">{item['symbol']}</b>
-                            <span class="st-tf">{item['tf']}</span>
-                            <span class="hit-time-tag">🕒 In: {in_t} → Hit: {out_t}</span>
-                        </div>
-                        <div style="color:#ef4444; text-align:right;">
-                            ENT: ₹{item['entry']}<br>
-                            <b>SL: ₹{item.get('hit_price', item['sl'])}</b>
-                        </div>
-                    </div>
-                    """, unsafe_allow_html=True)
+                    hit_px = item.get("hit_price", item["sl"])
+                    row_red = (
+                        f'<div class="hit-red">'
+                        f'<div><b style="color:#f8fafc;">{item["symbol"]}</b> <span class="st-tf">{item["tf"]}</span><span class="hit-time-tag">🕒 In: {in_t} → Hit: {out_t}</span></div>'
+                        f'<div style="color:#ef4444; text-align:right;">ENT: ₹{item["entry"]}<br><b>SL: ₹{hit_px}</b></div>'
+                        f'</div>'
+                    )
+                    st.markdown(row_red, unsafe_allow_html=True)
             else:
                 st.markdown('<div class="empty-msg">Abhi tak koi SL hit nahi hua</div>', unsafe_allow_html=True)
 
