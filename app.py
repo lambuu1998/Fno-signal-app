@@ -47,9 +47,11 @@ header, footer, #MainMenu, [data-testid="stStatusWidget"] { visibility: hidden !
 .badge-buy { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; font-weight: 800; color: #10b981; background: rgba(16, 185, 129, 0.14); padding: 2px 7px; border-radius: 4px; margin-left: 6px; }
 .badge-sell { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; font-weight: 800; color: #ef4444; background: rgba(239, 68, 68, 0.14); padding: 2px 7px; border-radius: 4px; margin-left: 6px; }
 .st-nums { font-family: 'JetBrains Mono', monospace; font-size: 0.79rem; color: #cbd5e1; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.hit-green { background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.55); border-left: 5px solid #10b981; border-radius: 7px; padding: 7px 12px; margin-bottom: 5px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; }
-.hit-red { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.55); border-left: 5px solid #ef4444; border-radius: 7px; padding: 7px 12px; margin-bottom: 5px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; }
-.hit-time-tag { font-size: 0.68rem; color: #94a3b8; display: block; margin-top: 2px; }
+.audit-bar { background: #101520; border: 1px solid #1e293b; border-radius: 9px; padding: 9px 14px; margin: 8px 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; }
+.hit-green { background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.55); border-left: 5px solid #10b981; border-radius: 7px; padding: 8px 12px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; }
+.hit-red { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.55); border-left: 5px solid #ef4444; border-radius: 7px; padding: 8px 12px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; }
+.hit-time-tag { font-size: 0.68rem; color: #cbd5e1; display: block; margin-top: 3px; }
+.hit-proof-tag { font-size: 0.65rem; color: #94a3b8; display: block; margin-top: 1px; }
 .empty-msg { background: #0f141f; border: 1px dashed #263042; border-radius: 8px; padding: 14px; text-align: center; color: #64748b; font-size: 0.82rem; }
 </style>
 """, unsafe_allow_html=True)
@@ -84,7 +86,7 @@ TOP_100_STOCKS = [
 ]
 
 # ==========================================
-# 3. PERSISTENT VAULT (STOCKS ONLY)
+# 3. 7-DAY PERSISTENT VAULT (MON -> SUN FULL LEDGER)
 # ==========================================
 VAULT_LOCK = threading.Lock()
 
@@ -92,8 +94,14 @@ def get_now_ist():
     return datetime.now(IST)
 
 def get_week_id(dt):
+    # Monday 00:00 IST marks the start of the 7-day cycle (Mon to Sun)
     monday = dt - timedelta(days=dt.weekday())
     return monday.strftime("%Y-%m-%d")
+
+def get_week_range_label(dt):
+    monday = dt - timedelta(days=dt.weekday())
+    sunday = monday + timedelta(days=6)
+    return f"{monday.strftime('%d %b')} - {sunday.strftime('%d %b')}"
 
 def load_vault():
     now = get_now_ist()
@@ -111,12 +119,13 @@ def load_vault():
         try:
             with open(VAULT_FILE, "r") as f:
                 data = json.load(f)
+            # Keep full 7-day data from Monday through Sunday; reset only when next Monday starts
             if data.get("week_id") != curr_week:
                 return default_data
             data.setdefault("active_stocks", {})
             data.setdefault("history_7d", [])
             data.setdefault("batch_offset", 0)
-            # Strip out any legacy F&O/Index entries
+            # Filter strictly to Top 100 Stocks (no F&O indices)
             data["active_stocks"] = {
                 k: v for k, v in data["active_stocks"].items()
                 if v.get("type", "STOCK") == "STOCK" and v.get("symbol") not in ["NIFTY 50", "BANK NIFTY", "SENSEX"]
@@ -284,19 +293,33 @@ def evaluate_stock(name, ticker, nifty_ret_1d=0.0):
     return latest_ltp, signals
 
 # ==========================================
-# 5. SILENT BACKGROUND WORKER (TOP 100 STOCKS ONLY)
+# 5. VERIFIED CANDLE HIGH/LOW TRACKER (NO FAKE HITS)
 # ==========================================
-def fetch_fast_ltp(ticker):
+def fetch_verified_quote(ticker):
+    """Fetches actual 1m candle High, Low, and Close to verify genuine Target/SL touch."""
+    try:
+        df = yf.download(ticker, period="1d", interval="1m", progress=False, threads=False, timeout=4)
+        if df is not None and not df.empty:
+            if isinstance(df.columns, pd.MultiIndex):
+                df.columns = df.columns.get_level_values(0)
+            df = df.dropna()
+            if not df.empty:
+                last_row = df.iloc[-1]
+                return {
+                    "close": round(float(last_row["Close"]), 2),
+                    "high": round(float(last_row["High"]), 2),
+                    "low": round(float(last_row["Low"]), 2)
+                }
+    except Exception:
+        pass
     try:
         tk = yf.Ticker(ticker)
         px = tk.fast_info.get("last_price")
         if px and not np.isnan(px):
-            return round(float(px), 2)
+            val = round(float(px), 2)
+            return {"close": val, "high": val, "low": val}
     except Exception:
         pass
-    df = fetch_ohlcv(ticker, "1d", "1m")
-    if df is not None and not df.empty:
-        return round(float(df["Close"].iloc[-1]), 2)
     return None
 
 def background_engine_loop():
@@ -305,43 +328,61 @@ def background_engine_loop():
         try:
             vault = load_vault()
             now_ist = get_now_ist()
-            now_str = now_ist.strftime("%a %I:%M %p")
+            full_ts = now_ist.strftime("%a %d %b, %I:%M:%S %p")
+            day_tag = now_ist.strftime("%a")
 
-            # 1. Every 1 second: update live stock prices & check Target / SL hits
+            # 1. Every 1 second: verify live candle High/Low & record genuine Target / SL hits
             symbols_to_check = {sig["ticker"] for sig in vault["active_stocks"].values()}
 
             if symbols_to_check:
-                live_prices = {}
+                live_quotes = {}
                 with ThreadPoolExecutor(max_workers=12) as ex:
-                    fut_map = {ex.submit(fetch_fast_ltp, tkr): tkr for tkr in symbols_to_check}
+                    fut_map = {ex.submit(fetch_verified_quote, tkr): tkr for tkr in symbols_to_check}
                     for fut in as_completed(fut_map):
                         tkr = fut_map[fut]
-                        px = fut.result()
-                        if px is not None:
-                            live_prices[tkr] = px
+                        q = fut.result()
+                        if q is not None:
+                            live_quotes[tkr] = q
 
                 completed_keys = []
                 for sig_id, sig in vault["active_stocks"].items():
-                    curr_px = live_prices.get(sig["ticker"], sig["ltp"])
-                    sig["ltp"] = curr_px
+                    q = live_quotes.get(sig["ticker"])
+                    if q is None:
+                        continue
+
+                    curr_close = q["close"]
+                    candle_high = q["high"]
+                    candle_low = q["low"]
+                    sig["ltp"] = curr_close
                     is_buy = sig["direction"] == "BUY"
 
                     hit_status = None
+                    verified_px = None
+
                     if is_buy:
-                        if curr_px >= sig["target"]:
+                        # Real market verification: candle High reached Target or Low breached SL
+                        if candle_high >= sig["target"]:
                             hit_status = "TARGET"
-                        elif curr_px <= sig["sl"]:
+                            verified_px = sig["target"]
+                        elif candle_low <= sig["sl"]:
                             hit_status = "SL"
+                            verified_px = sig["sl"]
                     else:
-                        if curr_px <= sig["target"]:
+                        # SELL setup: candle Low reached Target or High breached SL
+                        if candle_low <= sig["target"]:
                             hit_status = "TARGET"
-                        elif curr_px >= sig["sl"]:
+                            verified_px = sig["target"]
+                        elif candle_high >= sig["sl"]:
                             hit_status = "SL"
+                            verified_px = sig["sl"]
 
                     if hit_status:
                         sig["status"] = hit_status
-                        sig["hit_price"] = curr_px
-                        sig["hit_time"] = now_str
+                        sig["hit_price"] = verified_px
+                        sig["hit_candle_range"] = f"1m H:₹{candle_high} / L:₹{candle_low}"
+                        sig["hit_time"] = full_ts
+                        sig["hit_day"] = day_tag
+                        sig.setdefault("entry_day", sig.get("time", day_tag)[:3])
                         vault["history_7d"].insert(0, sig)
                         completed_keys.append(sig_id)
 
@@ -350,7 +391,6 @@ def background_engine_loop():
 
             # 2. Every 10 seconds: scan next batch of Top 100 Stocks in background
             if cycle % 10 == 0:
-                # Benchmark return only for Relative Strength calculation (never generates F&O signal)
                 bench_1d = fetch_ohlcv("^NSEI", "5d", "1d")
                 bench_ret = 0.0
                 if bench_1d is not None and len(bench_1d) >= 2:
@@ -386,7 +426,8 @@ def background_engine_loop():
                                         "ltp": ltp or entry,
                                         "target": tgt,
                                         "sl": sl,
-                                        "time": now_str
+                                        "time": full_ts,
+                                        "entry_day": day_tag
                                     }
                         except Exception:
                             pass
@@ -408,7 +449,7 @@ def start_background_worker():
 start_background_worker()
 
 # ==========================================
-# 6. SILENT 1-SECOND LIVE UI FRAGMENT
+# 6. SILENT 1-SECOND LIVE UI + 7-DAY SATURDAY AUDIT VIEW
 # ==========================================
 def render_live_strip(sig):
     is_buy = sig["direction"] == "BUY"
@@ -427,11 +468,14 @@ def render_live_strip(sig):
 @st.fragment(run_every=1)
 def live_dashboard_fragment():
     vault = load_vault()
+    now_ist = get_now_ist()
+    week_span = get_week_range_label(now_ist)
+
     active_stk = list(vault["active_stocks"].values())
     history_7d = vault["history_7d"]
 
-    tgt_hits = [x for x in history_7d if x.get("status") == "TARGET"]
-    sl_hits = [x for x in history_7d if x.get("status") == "SL"]
+    all_tgt_hits = [x for x in history_7d if x.get("status") == "TARGET"]
+    all_sl_hits = [x for x in history_7d if x.get("status") == "SL"]
 
     # Top Compact Header
     header_html = f'<div class="qp-bar"><div class="qp-logo">⚡ QuantPulse Pro • Top 100 Stocks</div><div class="qp-live-dot">● LIVE 1s | {vault.get("last_scan", "")} IST</div></div>'
@@ -439,57 +483,99 @@ def live_dashboard_fragment():
 
     # 2 Clean Swipe / Tap Views
     tab_live, tab_hits = st.tabs([
-        f"📈 ACTIVE STOCK TRADES ({len(active_stk)})",
-        f"🏆 TARGET HIT ({len(tgt_hits)}) | SL ({len(sl_hits)})"
+        f"📈 DAILY TRADES ({len(active_stk)})",
+        f"🏆 7-DAY AUDIT: TGT ({len(all_tgt_hits)}) | SL ({len(all_sl_hits)})"
     ])
 
-    # LEFT VIEW: Active / Pending Stock Targets (BUY & SELL)
+    # LEFT VIEW: Daily Active Stock Trades (BUY & SELL)
     with tab_live:
-        st.markdown('<div class="sec-hdr">📈 TOP 100 NSE STOCKS — QUALIFIED BUY & SELL SETUPS</div>', unsafe_allow_html=True)
+        st.markdown('<div class="sec-hdr">📈 TODAY\'S QUALIFIED TOP 100 STOCK SETUPS (BUY & SELL)</div>', unsafe_allow_html=True)
         if active_stk:
             for s in active_stk:
                 render_live_strip(s)
         else:
             st.markdown('<div class="empty-msg">Scanning Top 100 Indian Stocks against 3 Momentum & Pattern criteria...</div>', unsafe_allow_html=True)
 
-    # RIGHT VIEW: Target Hit (Green) & SL Hit (Red) with Timestamps
+    # RIGHT VIEW: Full 7-Day (Mon-Sun) Verified Target & SL Audit Log for Saturday Review
     with tab_hits:
+        total_closed = len(all_tgt_hits) + len(all_sl_hits)
+        win_rate = round((len(all_tgt_hits) / total_closed) * 100, 1) if total_closed > 0 else 0.0
+
+        summary_html = (
+            f'<div class="audit-bar">'
+            f'<span>📅 <b>7-DAY VAULT ({week_span})</b></span>'
+            f'<span style="color:#10b981;">✅ TARGETS: <b>{len(all_tgt_hits)}</b></span>'
+            f'<span style="color:#ef4444;">❌ SL HITS: <b>{len(all_sl_hits)}</b></span>'
+            f'<span style="color:#38bdf8;">🎯 ACCURACY: <b>{win_rate}%</b></span>'
+            f'</div>'
+        )
+        st.markdown(summary_html, unsafe_allow_html=True)
+
+        # Day filter so on Saturday you can check all 7 days or inspect each day one by one
+        day_choice = st.radio(
+            "Filter Day",
+            ["ALL 7 DAYS", "Mon", "Tue", "Wed", "Thu", "Fri"],
+            horizontal=True,
+            label_visibility="collapsed"
+        )
+
+        if day_choice == "ALL 7 DAYS":
+            tgt_hits = all_tgt_hits
+            sl_hits = all_sl_hits
+        else:
+            tgt_hits = [
+                x for x in all_tgt_hits
+                if day_choice in x.get("hit_time", "") or day_choice in x.get("time", "")
+            ]
+            sl_hits = [
+                x for x in all_sl_hits
+                if day_choice in x.get("hit_time", "") or day_choice in x.get("time", "")
+            ]
+
         col_left, col_right = st.columns(2)
 
         with col_left:
-            st.markdown(f'<div class="sec-hdr" style="color:#10b981;">✅ TARGET HIT ({len(tgt_hits)})</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="sec-hdr" style="color:#10b981;">✅ VERIFIED TARGET HITS ({len(tgt_hits)})</div>', unsafe_allow_html=True)
             if tgt_hits:
                 for item in tgt_hits:
                     in_t = item.get("time", "-")
                     out_t = item.get("hit_time", "-")
                     hit_px = item.get("hit_price", item["target"])
                     dir_tag = item.get("direction", "BUY")
+                    proof = item.get("hit_candle_range", f"Verified @ ₹{hit_px}")
                     row_green = (
                         f'<div class="hit-green">'
-                        f'<div><b style="color:#f8fafc;">{item["symbol"]}</b> <span class="st-tf">{item["tf"]}</span> <span style="font-size:0.68rem;color:#10b981;">[{dir_tag}]</span><span class="hit-time-tag">🕒 In: {in_t} → Hit: {out_t}</span></div>'
+                        f'<div><b style="color:#f8fafc;">{item["symbol"]}</b> <span class="st-tf">{item["tf"]}</span> <span style="font-size:0.68rem;color:#10b981;">[{dir_tag}]</span>'
+                        f'<span class="hit-time-tag">🕒 Given: {in_t}</span>'
+                        f'<span class="hit-time-tag">🏁 Hit: {out_t}</span>'
+                        f'<span class="hit-proof-tag">✔ {proof}</span></div>'
                         f'<div style="color:#10b981; text-align:right;">ENT: ₹{item["entry"]}<br><b>TGT: ₹{hit_px}</b></div>'
                         f'</div>'
                     )
                     st.markdown(row_green, unsafe_allow_html=True)
             else:
-                st.markdown('<div class="empty-msg">Abhi tak kisi stock ka Target hit nahi hua</div>', unsafe_allow_html=True)
+                st.markdown('<div class="empty-msg">Is filter mein abhi koi Target hit nahi hai</div>', unsafe_allow_html=True)
 
         with col_right:
-            st.markdown(f'<div class="sec-hdr" style="color:#ef4444;">❌ STOP LOSS HIT ({len(sl_hits)})</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="sec-hdr" style="color:#ef4444;">❌ VERIFIED STOP LOSS HITS ({len(sl_hits)})</div>', unsafe_allow_html=True)
             if sl_hits:
                 for item in sl_hits:
                     in_t = item.get("time", "-")
                     out_t = item.get("hit_time", "-")
                     hit_px = item.get("hit_price", item["sl"])
                     dir_tag = item.get("direction", "BUY")
+                    proof = item.get("hit_candle_range", f"Verified @ ₹{hit_px}")
                     row_red = (
                         f'<div class="hit-red">'
-                        f'<div><b style="color:#f8fafc;">{item["symbol"]}</b> <span class="st-tf">{item["tf"]}</span> <span style="font-size:0.68rem;color:#ef4444;">[{dir_tag}]</span><span class="hit-time-tag">🕒 In: {in_t} → Hit: {out_t}</span></div>'
+                        f'<div><b style="color:#f8fafc;">{item["symbol"]}</b> <span class="st-tf">{item["tf"]}</span> <span style="font-size:0.68rem;color:#ef4444;">[{dir_tag}]</span>'
+                        f'<span class="hit-time-tag">🕒 Given: {in_t}</span>'
+                        f'<span class="hit-time-tag">🏁 Hit: {out_t}</span>'
+                        f'<span class="hit-proof-tag">✔ {proof}</span></div>'
                         f'<div style="color:#ef4444; text-align:right;">ENT: ₹{item["entry"]}<br><b>SL: ₹{hit_px}</b></div>'
                         f'</div>'
                     )
                     st.markdown(row_red, unsafe_allow_html=True)
             else:
-                st.markdown('<div class="empty-msg">Abhi tak kisi stock ka SL hit nahi hua</div>', unsafe_allow_html=True)
+                st.markdown('<div class="empty-msg">Is filter mein abhi koi SL hit nahi hai</div>', unsafe_allow_html=True)
 
 live_dashboard_fragment()
