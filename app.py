@@ -41,7 +41,6 @@ st.markdown("""
         visibility: hidden !important;
         display: none !important;
     }
-    /* Prevent page fade/dull effect during background refresh */
     [data-testid="stAppViewBlockContainer"], .element-container, .stMarkdown {
         opacity: 1 !important;
         transition: none !important;
@@ -74,7 +73,7 @@ st.markdown("""
         border-radius: 999px;
     }
 
-    /* Clean Swipeable Tabs (No heavy buttons) */
+    /* Clean Swipeable Tabs */
     .stTabs [data-baseweb="tab-list"] {
         gap: 8px;
         background-color: #0f141f;
@@ -137,6 +136,12 @@ st.markdown("""
         border-radius: 4px;
         margin-left: 5px;
     }
+    .st-time {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.7rem;
+        color: #94a3b8;
+        margin-left: 8px;
+    }
     .badge-buy {
         font-family: 'JetBrains Mono', monospace;
         font-size: 0.72rem;
@@ -177,8 +182,10 @@ st.markdown("""
         display: flex;
         justify-content: space-between;
         align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
         font-family: 'JetBrains Mono', monospace;
-        font-size: 0.8rem;
+        font-size: 0.78rem;
     }
     .hit-red {
         background: rgba(239, 68, 68, 0.16);
@@ -190,8 +197,16 @@ st.markdown("""
         display: flex;
         justify-content: space-between;
         align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
         font-family: 'JetBrains Mono', monospace;
-        font-size: 0.8rem;
+        font-size: 0.78rem;
+    }
+    .hit-time-tag {
+        font-size: 0.69rem;
+        color: #94a3b8;
+        display: block;
+        margin-top: 2px;
     }
     .empty-msg {
         background: #0f141f;
@@ -552,12 +567,15 @@ def render_live_strip(sig):
     is_buy = "BUY" in sig["direction"]
     cls = "strip-buy" if is_buy else "strip-sell"
     bdg = "badge-buy" if is_buy else "badge-sell"
+    sig_time = sig.get("time", "")
+    time_html = f'<span class="st-time">🕒 {sig_time}</span>' if sig_time else ""
     st.markdown(f"""
     <div class="live-strip {cls}">
         <div>
             <span class="st-sym">{sig['symbol']}</span>
             <span class="st-tf">{sig['tf']}</span>
             <span class="{bdg}">{sig['direction']}</span>
+            {time_html}
         </div>
         <div class="st-nums">
             <span>LTP: <b style="color:#f8fafc;">₹{sig['ltp']}</b></span>
@@ -586,13 +604,13 @@ def live_dashboard_fragment():
     </div>
     """, unsafe_allow_html=True)
 
-    # 2 Clean Swipe / Tap Views (Left: Active Trades | Right: Target & SL Hit Log)
+    # 2 Clean Swipe / Tap Views
     tab_live, tab_hits = st.tabs([
         f"📊 LIVE SIGNALS ({len(active_idx) + len(active_stk)})",
         f"🏆 TARGET HIT ({len(tgt_hits)}) | SL ({len(sl_hits)})"
     ])
 
-    # LEFT VIEW: Active / Pending Targets (Indices & Nifty 50 Stocks)
+    # LEFT VIEW: Active / Pending Targets
     with tab_live:
         st.markdown('<div class="sec-hdr">📌 INDICES (NIFTY 50 • BANK NIFTY • SENSEX)</div>', unsafe_allow_html=True)
         if active_idx:
@@ -608,7 +626,7 @@ def live_dashboard_fragment():
         else:
             st.markdown('<div class="empty-msg">Scanning Nifty 50 Stocks in background...</div>', unsafe_allow_html=True)
 
-    # RIGHT VIEW: Left Column = Target Hit (Green Slim Box) | Right Column = SL Hit (Red Slim Box)
+    # RIGHT VIEW: Target Hit (Green) & SL Hit (Red) with Entry + Hit Timestamps
     with tab_hits:
         col_left, col_right = st.columns(2)
 
@@ -616,14 +634,18 @@ def live_dashboard_fragment():
             st.markdown(f'<div class="sec-hdr" style="color:#10b981;">✅ TARGET HIT ({len(tgt_hits)})</div>', unsafe_allow_html=True)
             if tgt_hits:
                 for item in tgt_hits:
+                    in_t = item.get("time", "-")
+                    out_t = item.get("hit_time", "-")
                     st.markdown(f"""
                     <div class="hit-green">
                         <div>
                             <b style="color:#f8fafc;">{item['symbol']}</b>
                             <span class="st-tf">{item['tf']}</span>
+                            <span class="hit-time-tag">🕒 In: {in_t} → Hit: {out_t}</span>
                         </div>
-                        <div style="color:#10b981;">
-                            ENT: ₹{item['entry']} → <b>TGT: ₹{item.get('hit_price', item['target'])}</b>
+                        <div style="color:#10b981; text-align:right;">
+                            ENT: ₹{item['entry']}<br>
+                            <b>TGT: ₹{item.get('hit_price', item['target'])}</b>
                         </div>
                     </div>
                     """, unsafe_allow_html=True)
@@ -634,14 +656,18 @@ def live_dashboard_fragment():
             st.markdown(f'<div class="sec-hdr" style="color:#ef4444;">❌ STOP LOSS HIT ({len(sl_hits)})</div>', unsafe_allow_html=True)
             if sl_hits:
                 for item in sl_hits:
+                    in_t = item.get("time", "-")
+                    out_t = item.get("hit_time", "-")
                     st.markdown(f"""
                     <div class="hit-red">
                         <div>
                             <b style="color:#f8fafc;">{item['symbol']}</b>
                             <span class="st-tf">{item['tf']}</span>
+                            <span class="hit-time-tag">🕒 In: {in_t} → Hit: {out_t}</span>
                         </div>
-                        <div style="color:#ef4444;">
-                            ENT: ₹{item['entry']} → <b>SL: ₹{item.get('hit_price', item['sl'])}</b>
+                        <div style="color:#ef4444; text-align:right;">
+                            ENT: ₹{item['entry']}<br>
+                            <b>SL: ₹{item.get('hit_price', item['sl'])}</b>
                         </div>
                     </div>
                     """, unsafe_allow_html=True)
