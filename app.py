@@ -14,7 +14,7 @@ import pytz
 # 1. PAGE CONFIG & ULTRA-SMOOTH THEME
 # ==========================================
 st.set_page_config(
-    page_title="QuantPulse Pro | Live Terminal",
+    page_title="QuantPulse Pro | Top 100 Stocks Terminal",
     page_icon="⚡",
     layout="wide",
     initial_sidebar_state="collapsed"
@@ -55,15 +55,10 @@ header, footer, #MainMenu, [data-testid="stStatusWidget"] { visibility: hidden !
 """, unsafe_allow_html=True)
 
 # ==========================================
-# 2. UNIVERSE: INDICES + NIFTY 50 STOCKS
+# 2. UNIVERSE: STRICT TOP 100 INDIAN NSE STOCKS ONLY (NO F&O)
 # ==========================================
-INDICES = {
-    "NIFTY 50": "^NSEI",
-    "BANK NIFTY": "^NSEBANK",
-    "SENSEX": "^BSESN"
-}
-
-NIFTY_50_STOCKS = [
+TOP_100_STOCKS = [
+    # Nifty 50
     "ADANIENT.NS", "ADANIPORTS.NS", "APOLLOHOSP.NS", "ASIANPAINT.NS", "AXISBANK.NS",
     "BAJAJ-AUTO.NS", "BAJFINANCE.NS", "BAJAJFINSV.NS", "BEL.NS", "BHARTIARTL.NS",
     "BPCL.NS", "BRITANNIA.NS", "CIPLA.NS", "COALINDIA.NS", "DRREDDY.NS",
@@ -73,11 +68,23 @@ NIFTY_50_STOCKS = [
     "M&M.NS", "MARUTI.NS", "NESTLEIND.NS", "NTPC.NS", "ONGC.NS",
     "POWERGRID.NS", "RELIANCE.NS", "SBILIFE.NS", "SBIN.NS", "SHRIRAMFIN.NS",
     "SUNPHARMA.NS", "TATACONSUM.NS", "TATAMOTORS.NS", "TATASTEEL.NS", "TCS.NS",
-    "TECHM.NS", "TITAN.NS", "TRENT.NS", "ULTRACEMCO.NS", "WIPRO.NS"
+    "TECHM.NS", "TITAN.NS", "TRENT.NS", "ULTRACEMCO.NS", "WIPRO.NS",
+    # Nifty Next 50 (Top 51-100 Large Cap Stocks)
+    "ABB.NS", "ADANIENSOL.NS", "ADANIGREEN.NS", "ADANIPOWER.NS", "AMBUJACEM.NS",
+    "ATGL.NS", "BAJAJHLDNG.NS", "BANKBARODA.NS", "BERGEPAINT.NS", "BHEL.NS",
+    "BOSCHLTD.NS", "CANBK.NS", "CHOLAFIN.NS", "COLPAL.NS", "DABUR.NS",
+    "DIVISLAB.NS", "DLF.NS", "DMART.NS", "GAIL.NS", "GODREJCP.NS",
+    "HAL.NS", "HAVELLS.NS", "ICICIGI.NS", "ICICIPRULI.NS", "INDHOTEL.NS",
+    "INDIGO.NS", "IOC.NS", "IRCTC.NS", "IRFC.NS", "JINDALSTEL.NS",
+    "JIOFIN.NS", "LICI.NS", "LODHA.NS", "LTIM.NS", "LUPIN.NS",
+    "MARICO.NS", "MOTHERSON.NS", "NAUKRI.NS", "NHPC.NS", "PFC.NS",
+    "PIDILITIND.NS", "PNB.NS", "RECLTD.NS", "SBICARD.NS", "SHREECEM.NS",
+    "SIEMENS.NS", "TORNTPHARM.NS", "TVSMOTOR.NS", "UNIONBANK.NS", "VBL.NS",
+    "VEDL.NS", "ZYDUSLIFE.NS"
 ]
 
 # ==========================================
-# 3. PERSISTENT VAULT (KEEPS ALL EXISTING DATA)
+# 3. PERSISTENT VAULT (STOCKS ONLY)
 # ==========================================
 VAULT_LOCK = threading.Lock()
 
@@ -93,7 +100,6 @@ def load_vault():
     curr_week = get_week_id(now)
     default_data = {
         "week_id": curr_week,
-        "active_indices": {},
         "active_stocks": {},
         "history_7d": [],
         "batch_offset": 0,
@@ -107,10 +113,18 @@ def load_vault():
                 data = json.load(f)
             if data.get("week_id") != curr_week:
                 return default_data
-            data.setdefault("active_indices", {})
             data.setdefault("active_stocks", {})
             data.setdefault("history_7d", [])
             data.setdefault("batch_offset", 0)
+            # Strip out any legacy F&O/Index entries
+            data["active_stocks"] = {
+                k: v for k, v in data["active_stocks"].items()
+                if v.get("type", "STOCK") == "STOCK" and v.get("symbol") not in ["NIFTY 50", "BANK NIFTY", "SENSEX"]
+            }
+            data["history_7d"] = [
+                x for x in data["history_7d"]
+                if x.get("type", "STOCK") == "STOCK" and x.get("symbol") not in ["NIFTY 50", "BANK NIFTY", "SENSEX"]
+            ]
             return data
         except Exception:
             return default_data
@@ -126,7 +140,7 @@ def save_vault(data):
             pass
 
 # ==========================================
-# 4. TECHNICAL INDICATORS & 3 STRATEGIES
+# 4. TECHNICAL INDICATORS & 3 EXACT STRATEGIES
 # ==========================================
 def compute_indicators(df):
     df = df.copy()
@@ -177,15 +191,15 @@ def fetch_ohlcv(ticker, period, interval):
     except Exception:
         return None
 
-def evaluate_symbol(name, ticker, is_index=False, nifty_ret_1d=0.0):
+def evaluate_stock(name, ticker, nifty_ret_1d=0.0):
     signals = []
     tf_configs = [
-        ("1m", "1d", "Intraday Momentum"),
-        ("5m", "5d", "Intraday Momentum"),
-        ("15m", "5d", "Intraday Momentum"),
-        ("30m", "1mo", "Time-Series Momentum"),
-        ("1h", "1mo", "Time-Series Momentum"),
-        ("1d", "6mo", "Stock Momentum")
+        ("1m", "1d", "Strategy 3: Intraday Momentum"),
+        ("5m", "5d", "Strategy 3: Intraday Momentum"),
+        ("15m", "5d", "Strategy 3: Intraday Momentum"),
+        ("30m", "1mo", "Strategy 1: Time-Series Momentum"),
+        ("1h", "1mo", "Strategy 1: Time-Series Momentum"),
+        ("1d", "6mo", "Strategy 2: Stock Momentum")
     ]
     latest_ltp = None
 
@@ -209,11 +223,12 @@ def evaluate_symbol(name, ticker, is_index=False, nifty_ret_1d=0.0):
         vwap = float(curr["VWAP"])
         rsi = float(curr["RSI"])
         adx = float(curr["ADX"]) if not np.isnan(curr["ADX"]) else 22.0
-        vol_ok = True if is_index else (float(curr["Volume"]) >= 1.15 * float(curr["VOL_MA20"]))
+        vol_ok = float(curr["Volume"]) >= 1.15 * float(curr["VOL_MA20"])
 
         swing_low = round(float(df["Low"].iloc[-8:-1].min()), 2)
         swing_high = round(float(df["High"].iloc[-8:-1].max()), 2)
 
+        # Strategy 3: Intraday Market Momentum (1m, 5m, 15m) + Sweep/Breakout Pattern
         if tf_label in ["1m", "5m", "15m"]:
             swept_low = float(df["Low"].iloc[-5:-1].min()) < float(df["Low"].iloc[-12:-5].min())
             swept_high = float(df["High"].iloc[-5:-1].max()) > float(df["High"].iloc[-12:-5].max())
@@ -222,16 +237,15 @@ def evaluate_symbol(name, ticker, is_index=False, nifty_ret_1d=0.0):
                 sl = min(swing_low, round(ltp * 0.9965, 2))
                 risk = max(ltp - sl, ltp * 0.002)
                 tgt = round(ltp + (risk * 2.0), 2)
-                direction = "BUY CALL (CE)" if is_index else "BUY"
-                signals.append((tf_label, strat_name, direction, ltp, tgt, sl))
+                signals.append((tf_label, strat_name, "BUY", ltp, tgt, sl))
 
             elif ltp < vwap and ema9 < ema20 and 28 <= rsi <= 46 and vol_ok and (ltp < prev["Low"] or swept_high):
                 sl = max(swing_high, round(ltp * 1.0035, 2))
                 risk = max(sl - ltp, ltp * 0.002)
                 tgt = round(ltp - (risk * 2.0), 2)
-                direction = "BUY PUT (PE)" if is_index else "SELL"
-                signals.append((tf_label, strat_name, direction, ltp, tgt, sl))
+                signals.append((tf_label, strat_name, "SELL", ltp, tgt, sl))
 
+        # Strategy 1: Time-Series Momentum (30m, 1h) + HH/HL & LL/LH Structure Pattern
         elif tf_label in ["30m", "1h"]:
             hh_hl = (curr["High"] > prev["High"]) and (prev["Low"] >= prev2["Low"])
             ll_lh = (curr["Low"] < prev["Low"]) and (prev["High"] <= prev2["High"])
@@ -240,32 +254,37 @@ def evaluate_symbol(name, ticker, is_index=False, nifty_ret_1d=0.0):
                 sl = min(swing_low, round(ema20, 2))
                 risk = max(ltp - sl, ltp * 0.004)
                 tgt = round(ltp + (risk * 2.5), 2)
-                direction = "BUY CALL (CE)" if is_index else "BUY"
-                signals.append((tf_label, strat_name, direction, ltp, tgt, sl))
+                signals.append((tf_label, strat_name, "BUY", ltp, tgt, sl))
 
             elif ema20 < ema50 and ltp < vwap and adx >= 20 and 26 <= rsi <= 45 and ll_lh and vol_ok:
                 sl = max(swing_high, round(ema20, 2))
                 risk = max(sl - ltp, ltp * 0.004)
                 tgt = round(ltp - (risk * 2.5), 2)
-                direction = "BUY PUT (PE)" if is_index else "SELL"
-                signals.append((tf_label, strat_name, direction, ltp, tgt, sl))
+                signals.append((tf_label, strat_name, "SELL", ltp, tgt, sl))
 
+        # Strategy 2: Stock Momentum (1D) + 20-Day Breakout/Breakdown & Relative Strength
         elif tf_label == "1d":
             stock_ret_1d = ((ltp - float(prev["Close"])) / float(prev["Close"])) * 100.0
             rel_strength = round(stock_ret_1d - nifty_ret_1d, 2)
             breakout_20d = ltp >= float(df["High"].iloc[-20:-1].max()) * 0.995
+            breakdown_20d = ltp <= float(df["Low"].iloc[-20:-1].min()) * 1.005
 
             if ema20 > ema50 and 56 <= rsi <= 75 and rel_strength > 0.35 and (breakout_20d or vol_ok):
                 sl = min(swing_low, round(ema20, 2))
                 risk = max(ltp - sl, ltp * 0.012)
                 tgt = round(ltp + (risk * 2.5), 2)
-                direction = "BUY CALL (CE)" if is_index else "BUY"
-                signals.append(("1D", strat_name, direction, ltp, tgt, sl))
+                signals.append(("1D", strat_name, "BUY", ltp, tgt, sl))
+
+            elif ema20 < ema50 and 25 <= rsi <= 44 and rel_strength < -0.35 and (breakdown_20d or vol_ok):
+                sl = max(swing_high, round(ema20, 2))
+                risk = max(sl - ltp, ltp * 0.012)
+                tgt = round(ltp - (risk * 2.5), 2)
+                signals.append(("1D", strat_name, "SELL", ltp, tgt, sl))
 
     return latest_ltp, signals
 
 # ==========================================
-# 5. SILENT BACKGROUND WORKER (NO UI LAG)
+# 5. SILENT BACKGROUND WORKER (TOP 100 STOCKS ONLY)
 # ==========================================
 def fetch_fast_ltp(ticker):
     try:
@@ -288,12 +307,8 @@ def background_engine_loop():
             now_ist = get_now_ist()
             now_str = now_ist.strftime("%a %I:%M %p")
 
-            # 1. Every 1 second: update live prices & check Target / SL hits
-            symbols_to_check = set()
-            for sig in vault["active_indices"].values():
-                symbols_to_check.add(sig["ticker"])
-            for sig in vault["active_stocks"].values():
-                symbols_to_check.add(sig["ticker"])
+            # 1. Every 1 second: update live stock prices & check Target / SL hits
+            symbols_to_check = {sig["ticker"] for sig in vault["active_stocks"].values()}
 
             if symbols_to_check:
                 live_prices = {}
@@ -305,67 +320,65 @@ def background_engine_loop():
                         if px is not None:
                             live_prices[tkr] = px
 
-                for bucket_name in ["active_indices", "active_stocks"]:
-                    completed_keys = []
-                    for sig_id, sig in vault[bucket_name].items():
-                        curr_px = live_prices.get(sig["ticker"], sig["ltp"])
-                        sig["ltp"] = curr_px
-                        is_buy = "BUY" in sig["direction"]
+                completed_keys = []
+                for sig_id, sig in vault["active_stocks"].items():
+                    curr_px = live_prices.get(sig["ticker"], sig["ltp"])
+                    sig["ltp"] = curr_px
+                    is_buy = sig["direction"] == "BUY"
 
-                        hit_status = None
-                        if is_buy:
-                            if curr_px >= sig["target"]:
-                                hit_status = "TARGET"
-                            elif curr_px <= sig["sl"]:
-                                hit_status = "SL"
-                        else:
-                            if curr_px <= sig["target"]:
-                                hit_status = "TARGET"
-                            elif curr_px >= sig["sl"]:
-                                hit_status = "SL"
+                    hit_status = None
+                    if is_buy:
+                        if curr_px >= sig["target"]:
+                            hit_status = "TARGET"
+                        elif curr_px <= sig["sl"]:
+                            hit_status = "SL"
+                    else:
+                        if curr_px <= sig["target"]:
+                            hit_status = "TARGET"
+                        elif curr_px >= sig["sl"]:
+                            hit_status = "SL"
 
-                        if hit_status:
-                            sig["status"] = hit_status
-                            sig["hit_price"] = curr_px
-                            sig["hit_time"] = now_str
-                            vault["history_7d"].insert(0, sig)
-                            completed_keys.append(sig_id)
+                    if hit_status:
+                        sig["status"] = hit_status
+                        sig["hit_price"] = curr_px
+                        sig["hit_time"] = now_str
+                        vault["history_7d"].insert(0, sig)
+                        completed_keys.append(sig_id)
 
-                    for k in completed_keys:
-                        del vault[bucket_name][k]
+                for k in completed_keys:
+                    del vault["active_stocks"][k]
 
-            # 2. Every 12 seconds: scan Indices + next batch of Nifty 50 stocks in background
-            if cycle % 12 == 0:
-                nifty_1d = fetch_ohlcv("^NSEI", "5d", "1d")
-                nifty_ret = 0.0
-                if nifty_1d is not None and len(nifty_1d) >= 2:
-                    nifty_ret = ((float(nifty_1d["Close"].iloc[-1]) - float(nifty_1d["Close"].iloc[-2])) / float(nifty_1d["Close"].iloc[-2])) * 100.0
+            # 2. Every 10 seconds: scan next batch of Top 100 Stocks in background
+            if cycle % 10 == 0:
+                # Benchmark return only for Relative Strength calculation (never generates F&O signal)
+                bench_1d = fetch_ohlcv("^NSEI", "5d", "1d")
+                bench_ret = 0.0
+                if bench_1d is not None and len(bench_1d) >= 2:
+                    bench_ret = ((float(bench_1d["Close"].iloc[-1]) - float(bench_1d["Close"].iloc[-2])) / float(bench_1d["Close"].iloc[-2])) * 100.0
 
                 offset = vault.get("batch_offset", 0)
-                batch_stocks = NIFTY_50_STOCKS[offset:offset + 10]
-                vault["batch_offset"] = 0 if (offset + 10) >= len(NIFTY_50_STOCKS) else (offset + 10)
+                batch_stocks = TOP_100_STOCKS[offset:offset + 12]
+                vault["batch_offset"] = 0 if (offset + 12) >= len(TOP_100_STOCKS) else (offset + 12)
 
-                tasks = [(name, tkr, True) for name, tkr in INDICES.items()]
-                tasks += [(s.replace(".NS", ""), s, False) for s in batch_stocks]
+                tasks = [(s.replace(".NS", ""), s) for s in batch_stocks]
 
                 with ThreadPoolExecutor(max_workers=8) as ex:
                     futs = {
-                        ex.submit(evaluate_symbol, name, tkr, is_idx, nifty_ret): (name, tkr, is_idx)
-                        for name, tkr, is_idx in tasks
+                        ex.submit(evaluate_stock, name, tkr, bench_ret): (name, tkr)
+                        for name, tkr in tasks
                     }
                     for fut in as_completed(futs):
-                        name, tkr, is_idx = futs[fut]
+                        name, tkr = futs[fut]
                         try:
                             ltp, sigs = fut.result()
-                            bucket = "active_indices" if is_idx else "active_stocks"
                             for tf, strat, direction, entry, tgt, sl in sigs:
                                 sig_id = f"{name}_{tf}_{direction}"
-                                if sig_id not in vault[bucket]:
-                                    vault[bucket][sig_id] = {
+                                if sig_id not in vault["active_stocks"]:
+                                    vault["active_stocks"][sig_id] = {
                                         "id": sig_id,
                                         "symbol": name,
                                         "ticker": tkr,
-                                        "type": "INDEX" if is_idx else "STOCK",
+                                        "type": "STOCK",
                                         "tf": tf,
                                         "strategy": strat,
                                         "direction": direction,
@@ -395,10 +408,10 @@ def start_background_worker():
 start_background_worker()
 
 # ==========================================
-# 6. SILENT 1-SECOND LIVE UI FRAGMENT (ZERO RAW HTML BUG)
+# 6. SILENT 1-SECOND LIVE UI FRAGMENT
 # ==========================================
 def render_live_strip(sig):
-    is_buy = "BUY" in sig["direction"]
+    is_buy = sig["direction"] == "BUY"
     cls = "strip-buy" if is_buy else "strip-sell"
     bdg = "badge-buy" if is_buy else "badge-sell"
     sig_time = sig.get("time", "")
@@ -414,7 +427,6 @@ def render_live_strip(sig):
 @st.fragment(run_every=1)
 def live_dashboard_fragment():
     vault = load_vault()
-    active_idx = list(vault["active_indices"].values())
     active_stk = list(vault["active_stocks"].values())
     history_7d = vault["history_7d"]
 
@@ -422,32 +434,25 @@ def live_dashboard_fragment():
     sl_hits = [x for x in history_7d if x.get("status") == "SL"]
 
     # Top Compact Header
-    header_html = f'<div class="qp-bar"><div class="qp-logo">⚡ QuantPulse Pro</div><div class="qp-live-dot">● LIVE 1s | {vault.get("last_scan", "")} IST</div></div>'
+    header_html = f'<div class="qp-bar"><div class="qp-logo">⚡ QuantPulse Pro • Top 100 Stocks</div><div class="qp-live-dot">● LIVE 1s | {vault.get("last_scan", "")} IST</div></div>'
     st.markdown(header_html, unsafe_allow_html=True)
 
     # 2 Clean Swipe / Tap Views
     tab_live, tab_hits = st.tabs([
-        f"📊 LIVE SIGNALS ({len(active_idx) + len(active_stk)})",
+        f"📈 ACTIVE STOCK TRADES ({len(active_stk)})",
         f"🏆 TARGET HIT ({len(tgt_hits)}) | SL ({len(sl_hits)})"
     ])
 
-    # LEFT VIEW: Active / Pending Targets
+    # LEFT VIEW: Active / Pending Stock Targets (BUY & SELL)
     with tab_live:
-        st.markdown('<div class="sec-hdr">📌 INDICES (NIFTY 50 • BANK NIFTY • SENSEX)</div>', unsafe_allow_html=True)
-        if active_idx:
-            for s in active_idx:
-                render_live_strip(s)
-        else:
-            st.markdown('<div class="empty-msg">Scanning Indices in background...</div>', unsafe_allow_html=True)
-
-        st.markdown('<div class="sec-hdr">📈 NIFTY 50 STOCKS (ACTIVE TRADES)</div>', unsafe_allow_html=True)
+        st.markdown('<div class="sec-hdr">📈 TOP 100 NSE STOCKS — QUALIFIED BUY & SELL SETUPS</div>', unsafe_allow_html=True)
         if active_stk:
             for s in active_stk:
                 render_live_strip(s)
         else:
-            st.markdown('<div class="empty-msg">Scanning Nifty 50 Stocks in background...</div>', unsafe_allow_html=True)
+            st.markdown('<div class="empty-msg">Scanning Top 100 Indian Stocks against 3 Momentum & Pattern criteria...</div>', unsafe_allow_html=True)
 
-    # RIGHT VIEW: Target Hit (Green) & SL Hit (Red) with Entry + Hit Timestamps
+    # RIGHT VIEW: Target Hit (Green) & SL Hit (Red) with Timestamps
     with tab_hits:
         col_left, col_right = st.columns(2)
 
@@ -458,15 +463,16 @@ def live_dashboard_fragment():
                     in_t = item.get("time", "-")
                     out_t = item.get("hit_time", "-")
                     hit_px = item.get("hit_price", item["target"])
+                    dir_tag = item.get("direction", "BUY")
                     row_green = (
                         f'<div class="hit-green">'
-                        f'<div><b style="color:#f8fafc;">{item["symbol"]}</b> <span class="st-tf">{item["tf"]}</span><span class="hit-time-tag">🕒 In: {in_t} → Hit: {out_t}</span></div>'
+                        f'<div><b style="color:#f8fafc;">{item["symbol"]}</b> <span class="st-tf">{item["tf"]}</span> <span style="font-size:0.68rem;color:#10b981;">[{dir_tag}]</span><span class="hit-time-tag">🕒 In: {in_t} → Hit: {out_t}</span></div>'
                         f'<div style="color:#10b981; text-align:right;">ENT: ₹{item["entry"]}<br><b>TGT: ₹{hit_px}</b></div>'
                         f'</div>'
                     )
                     st.markdown(row_green, unsafe_allow_html=True)
             else:
-                st.markdown('<div class="empty-msg">Abhi tak koi Target hit nahi hua</div>', unsafe_allow_html=True)
+                st.markdown('<div class="empty-msg">Abhi tak kisi stock ka Target hit nahi hua</div>', unsafe_allow_html=True)
 
         with col_right:
             st.markdown(f'<div class="sec-hdr" style="color:#ef4444;">❌ STOP LOSS HIT ({len(sl_hits)})</div>', unsafe_allow_html=True)
@@ -475,14 +481,15 @@ def live_dashboard_fragment():
                     in_t = item.get("time", "-")
                     out_t = item.get("hit_time", "-")
                     hit_px = item.get("hit_price", item["sl"])
+                    dir_tag = item.get("direction", "BUY")
                     row_red = (
                         f'<div class="hit-red">'
-                        f'<div><b style="color:#f8fafc;">{item["symbol"]}</b> <span class="st-tf">{item["tf"]}</span><span class="hit-time-tag">🕒 In: {in_t} → Hit: {out_t}</span></div>'
+                        f'<div><b style="color:#f8fafc;">{item["symbol"]}</b> <span class="st-tf">{item["tf"]}</span> <span style="font-size:0.68rem;color:#ef4444;">[{dir_tag}]</span><span class="hit-time-tag">🕒 In: {in_t} → Hit: {out_t}</span></div>'
                         f'<div style="color:#ef4444; text-align:right;">ENT: ₹{item["entry"]}<br><b>SL: ₹{hit_px}</b></div>'
                         f'</div>'
                     )
                     st.markdown(row_red, unsafe_allow_html=True)
             else:
-                st.markdown('<div class="empty-msg">Abhi tak koi SL hit nahi hua</div>', unsafe_allow_html=True)
+                st.markdown('<div class="empty-msg">Abhi tak kisi stock ka SL hit nahi hua</div>', unsafe_allow_html=True)
 
 live_dashboard_fragment()
