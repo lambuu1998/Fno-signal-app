@@ -7,15 +7,16 @@ import json
 import os
 import time
 import threading
+import textwrap
 from datetime import datetime, timedelta
 import pytz
 
-# ==========================================
-# CONFIGURATION
-# ==========================================
+# =====================================================
+# 1. CONFIG
+# =====================================================
 
 st.set_page_config(
-    page_title="QuantPulse HA • Top 100 NSE",
+    page_title="QuantPulse HA | NSE Scanner",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="collapsed"
@@ -24,83 +25,90 @@ st.set_page_config(
 IST = pytz.timezone("Asia/Kolkata")
 VAULT_FILE = "ha_weekly_vault.json"
 TIMEFRAMES = [5, 10, 15, 20, 25, 30]
-MIN_SAME_COLOR = 2
 SCAN_SECONDS = 60
+MIN_SAME_COLOR = 2
 
 TOP_100_NSE = [
-    "RELIANCE.NS", "TCS.NS", "HDFCBANK.NS", "BHARTIARTL.NS",
-    "ICICIBANK.NS", "INFY.NS", "SBIN.NS", "LICI.NS",
-    "ITC.NS", "HINDUNILVR.NS", "LT.NS", "BAJFINANCE.NS",
-    "HCLTECH.NS", "MARUTI.NS", "SUNPHARMA.NS", "ADANIENT.NS",
-    "KOTAKBANK.NS", "TITAN.NS", "ONGC.NS", "TATAMOTORS.NS",
-    "NTPC.NS", "AXISBANK.NS", "ADANIPORTS.NS", "ULTRACEMCO.NS",
-    "ASIANPAINT.NS", "COALINDIA.NS", "BAJAJFINSV.NS", "DMART.NS",
-    "POWERGRID.NS", "NESTLEIND.NS", "WIPRO.NS", "M&M.NS",
-    "HAL.NS", "BEL.NS", "TRENT.NS", "JSWSTEEL.NS",
-    "TATASTEEL.NS", "DLF.NS", "IOC.NS", "VBL.NS",
-    "ZOMATO.NS", "JIOFIN.NS", "SIEMENS.NS", "IRFC.NS",
-    "GRASIM.NS", "LTIM.NS", "PIDILITIND.NS", "HINDZINC.NS",
-    "TECHM.NS", "SBILIFE.NS", "HDFCLIFE.NS", "INDIGO.NS",
-    "ADANIPOWER.NS", "BRITANNIA.NS", "GODREJCP.NS",
-    "BAJAJ-AUTO.NS", "EICHERMOT.NS", "PFC.NS", "RECLTD.NS",
-    "CIPLA.NS", "BANKBARODA.NS", "PNB.NS", "GAIL.NS",
-    "AMBUJACEM.NS", "BPCL.NS", "TATAPOWER.NS", "DIVISLAB.NS",
-    "ABB.NS", "HAVELLS.NS", "TVSMOTOR.NS", "CHOLAFIN.NS",
-    "MANKIND.NS", "DRREDDY.NS", "APOLLOHOSP.NS", "CANBK.NS",
-    "UNIONBANK.NS", "SHRIRAMFIN.NS", "HEROMOTOCO.NS",
-    "VEDL.NS", "MARICO.NS", "DABUR.NS", "INDUSINDBK.NS",
-    "BHEL.NS", "ZYDUSLIFE.NS", "ICICIPRULI.NS",
-    "TORNTPHARM.NS", "NAUKRI.NS", "MAXHEALTH.NS",
-    "POLYCAB.NS", "CGPOWER.NS", "ICICIGI.NS",
-    "BOSCHLTD.NS", "MOTHERSON.NS", "SUZLON.NS",
-    "IDFCFIRSTB.NS", "LODHA.NS", "CUMMINSIND.NS",
-    "PERSISTENT.NS", "DIXON.NS", "LUPIN.NS"
+    "RELIANCE.NS", "TCS.NS", "HDFCBANK.NS",
+    "BHARTIARTL.NS", "ICICIBANK.NS", "INFY.NS",
+    "SBIN.NS", "LICI.NS", "ITC.NS",
+    "HINDUNILVR.NS", "LT.NS", "BAJFINANCE.NS",
+    "HCLTECH.NS", "MARUTI.NS", "SUNPHARMA.NS",
+    "ADANIENT.NS", "KOTAKBANK.NS", "TITAN.NS",
+    "ONGC.NS", "TATAMOTORS.NS", "NTPC.NS",
+    "AXISBANK.NS", "ADANIPORTS.NS", "ULTRACEMCO.NS",
+    "ASIANPAINT.NS", "COALINDIA.NS", "BAJAJFINSV.NS",
+    "DMART.NS", "POWERGRID.NS", "NESTLEIND.NS",
+    "WIPRO.NS", "M&M.NS", "HAL.NS", "BEL.NS",
+    "TRENT.NS", "JSWSTEEL.NS", "TATASTEEL.NS",
+    "DLF.NS", "IOC.NS", "VBL.NS", "ZOMATO.NS",
+    "JIOFIN.NS", "SIEMENS.NS", "IRFC.NS",
+    "GRASIM.NS", "LTIM.NS", "PIDILITIND.NS",
+    "HINDZINC.NS", "TECHM.NS", "SBILIFE.NS",
+    "HDFCLIFE.NS", "INDIGO.NS", "ADANIPOWER.NS",
+    "BRITANNIA.NS", "GODREJCP.NS", "BAJAJ-AUTO.NS",
+    "EICHERMOT.NS", "PFC.NS", "RECLTD.NS",
+    "CIPLA.NS", "BANKBARODA.NS", "PNB.NS",
+    "GAIL.NS", "AMBUJACEM.NS", "BPCL.NS",
+    "TATAPOWER.NS", "DIVISLAB.NS", "ABB.NS",
+    "HAVELLS.NS", "TVSMOTOR.NS", "CHOLAFIN.NS",
+    "MANKIND.NS", "DRREDDY.NS", "APOLLOHOSP.NS",
+    "CANBK.NS", "UNIONBANK.NS", "SHRIRAMFIN.NS",
+    "HEROMOTOCO.NS", "VEDL.NS", "MARICO.NS",
+    "DABUR.NS", "INDUSINDBK.NS", "BHEL.NS",
+    "ZYDUSLIFE.NS", "ICICIPRULI.NS", "TORNTPHARM.NS",
+    "NAUKRI.NS", "MAXHEALTH.NS", "POLYCAB.NS",
+    "CGPOWER.NS", "ICICIGI.NS", "BOSCHLTD.NS",
+    "MOTHERSON.NS", "SUZLON.NS", "IDFCFIRSTB.NS",
+    "LODHA.NS", "CUMMINSIND.NS", "PERSISTENT.NS",
+    "DIXON.NS", "LUPIN.NS"
 ]
 
-# ==========================================
-# PREMIUM DARK THEME
-# ==========================================
+# =====================================================
+# 2. PREMIUM THEME
+# =====================================================
 
 st.markdown("""
 <style>
 .stApp {
-    background-color: #0b0e14;
-    color: #e2e8f0;
+    background:#0b0e14;
+    color:#e2e8f0;
 }
 .block-container {
-    padding-top: 1rem;
-    max-width: 1400px;
+    padding-top:1rem;
+    padding-bottom:2rem;
+    max-width:1400px;
 }
 .top-bar {
     display:flex;
     justify-content:space-between;
     align-items:center;
-    background:#131722;
-    padding:12px 16px;
-    border-radius:8px;
-    border:1px solid #263044;
-    margin-bottom:14px;
     flex-wrap:wrap;
-    gap:8px;
+    gap:10px;
+    background:#131722;
+    padding:14px;
+    border:1px solid #263044;
+    border-radius:9px;
+    margin-bottom:15px;
 }
 .brand-title {
-    font-size:1.15rem;
+    font-size:19px;
     font-weight:700;
     color:#ffffff;
 }
 .live-badge {
-    background:rgba(16,185,129,.15);
-    color:#10b981;
-    padding:4px 10px;
-    border-radius:12px;
-    font-size:.75rem;
+    color:#34d399;
+    background:#123329;
+    padding:6px 10px;
+    border-radius:20px;
+    font-size:12px;
 }
 .trade-card {
     background:#131722;
-    border:1px solid #22293a;
-    border-radius:7px;
-    padding:10px 12px;
-    margin-bottom:8px;
+    border:1px solid #263044;
+    border-radius:8px;
+    padding:12px;
+    margin-bottom:9px;
 }
 .card-buy {
     border-left:4px solid #10b981;
@@ -109,11 +117,11 @@ st.markdown("""
     border-left:4px solid #ef4444;
 }
 .card-hit-sl {
-    background:rgba(239,68,68,.12);
+    background:#351c24;
     border-left:5px solid #ef4444;
 }
 .card-color-exit {
-    background:rgba(245,158,11,.10);
+    background:#302817;
     border-left:5px solid #f59e0b;
 }
 .row-main {
@@ -127,36 +135,34 @@ st.markdown("""
     display:flex;
     align-items:center;
     flex-wrap:wrap;
-    gap:8px;
+    gap:9px;
 }
 .sym-name {
     font-weight:700;
     color:white;
-    font-size:.95rem;
 }
 .tf-pill {
-    background:#1e293b;
-    color:#94a3b8;
-    padding:3px 7px;
+    background:#263449;
+    padding:3px 8px;
     border-radius:4px;
-    font-size:.72rem;
+    font-size:12px;
 }
 .side-buy {
     color:#34d399;
-    font-weight:700;
+    font-weight:bold;
 }
 .side-sell {
     color:#f87171;
-    font-weight:700;
+    font-weight:bold;
 }
 .levels-row {
     display:flex;
-    gap:15px;
     flex-wrap:wrap;
-    border-top:1px dashed #293244;
-    padding-top:8px;
-    margin-top:8px;
-    font-size:.82rem;
+    gap:14px;
+    border-top:1px dashed #334155;
+    padding-top:9px;
+    margin-top:9px;
+    font-size:13px;
 }
 .lvl-t {
     color:#34d399;
@@ -169,35 +175,35 @@ st.markdown("""
     background:#172b3c;
     padding:4px 8px;
     border-radius:4px;
-    font-size:.72rem;
+    font-size:12px;
 }
 .status-pill-loss {
     color:white;
     background:#dc2626;
     padding:4px 8px;
     border-radius:4px;
-    font-size:.72rem;
+    font-size:12px;
 }
 .status-pill-exit {
     color:#fbbf24;
     background:#453414;
     padding:4px 8px;
     border-radius:4px;
-    font-size:.72rem;
+    font-size:12px;
 }
 .small-meta {
-    color:#64748b;
-    font-size:.72rem;
+    color:#94a3b8;
+    font-size:11px;
 }
 </style>
 """, unsafe_allow_html=True)
 
 
-# ==========================================
-# WEEKLY VAULT
-# ==========================================
+# =====================================================
+# 3. WEEKLY VAULT
+# =====================================================
 
-vault_lock = threading.Lock()
+vault_lock = threading.RLock()
 
 
 def get_week_id():
@@ -208,44 +214,41 @@ def get_week_id():
 
 def load_vault():
     with vault_lock:
-        current_week = get_week_id()
-
         if os.path.exists(VAULT_FILE):
             try:
                 with open(VAULT_FILE, "r") as f:
                     data = json.load(f)
 
-                if data.get("week_id") == current_week:
-                    data.setdefault("trades", {})
+                if data.get("week_id") == get_week_id():
+                    if not isinstance(data.get("trades"), dict):
+                        data["trades"] = {}
+
                     return data
+
             except Exception:
                 pass
 
-        fresh = {
-            "week_id": current_week,
+        return {
+            "week_id": get_week_id(),
             "trades": {},
-            "last_scan": "Starting..."
+            "last_scan": "Waiting for scan",
+            "scan_error": ""
         }
-
-        with open(VAULT_FILE, "w") as f:
-            json.dump(fresh, f, indent=2)
-
-        return fresh
 
 
 def save_vault(data):
     with vault_lock:
-        temp_file = VAULT_FILE + ".tmp"
+        temp = VAULT_FILE + ".tmp"
 
-        with open(temp_file, "w") as f:
+        with open(temp, "w") as f:
             json.dump(data, f, indent=2)
 
-        os.replace(temp_file, VAULT_FILE)
+        os.replace(temp, VAULT_FILE)
 
 
-# ==========================================
-# HEIKIN ASHI ENGINE
-# ==========================================
+# =====================================================
+# 4. HEIKIN ASHI
+# =====================================================
 
 def compute_heikin_ashi(df):
 
@@ -270,8 +273,8 @@ def compute_heikin_ashi(df):
 
     for i in range(1, len(df)):
         ha_open[i] = (
-            ha_open[i - 1] +
-            ha["Close"].iloc[i - 1]
+            ha_open[i-1] +
+            ha["Close"].iloc[i-1]
         ) / 2
 
     ha["Open"] = ha_open
@@ -295,9 +298,9 @@ def compute_heikin_ashi(df):
     return ha
 
 
-# ==========================================
-# TIMEFRAME RESAMPLING
-# ==========================================
+# =====================================================
+# 5. TIMEFRAME ENGINE
+# =====================================================
 
 def resample_to_tf(df, minutes):
 
@@ -319,44 +322,30 @@ def resample_to_tf(df, minutes):
     }).dropna()
 
 
-def get_completed_candles(df, minutes):
+def completed_candles(df, minutes):
 
     if df.empty:
         return df
 
     now = pd.Timestamp(datetime.now(IST))
 
-    # Yahoo candle timestamps represent candle start.
-    candle_end = df.index + pd.Timedelta(minutes=minutes)
+    ends = df.index + pd.Timedelta(minutes=minutes)
 
-    completed = df.loc[candle_end <= now]
-
-    return completed.dropna(
+    return df.loc[ends <= now].dropna(
         subset=["Open", "High", "Low", "Close"]
     )
 
 
-# ==========================================
-# CORE STRATEGY
-# ==========================================
+# =====================================================
+# 6. BREAKOUT STRATEGY
+# =====================================================
 
 def detect_ha_reversal_breakout(ha_df, raw_df):
 
-    """
-    RULES:
-
-    1. Minimum 2 consecutive same-colour HA candles.
-    2. Opposite-colour candle becomes trigger candle.
-    3. Save trigger High and Low.
-    4. Wait for any subsequent candle to CLOSE beyond either level.
-    5. BUY = close above trigger high + GREEN HA candle.
-    6. SELL = close below trigger low + RED HA candle.
-    7. No wick-only breakout.
-    """
-
-    if len(ha_df) < MIN_SAME_COLOR + 2:
+    if len(ha_df) < 4:
         return None
 
+    # Last completed candle
     confirm_idx = len(ha_df) - 1
 
     confirm_close = float(
@@ -365,33 +354,37 @@ def detect_ha_reversal_breakout(ha_df, raw_df):
 
     confirm_color = ha_df["Color"].iloc[confirm_idx]
 
-    # Find most recent valid colour-change candle.
+    # Find the latest colour-change candle
     trigger_idx = None
 
-    for i in range(confirm_idx - 1, 1, -1):
+    for i in range(confirm_idx, 1, -1):
 
-        trigger_color = ha_df["Color"].iloc[i]
-        previous_color = ha_df["Color"].iloc[i - 1]
-
-        if trigger_color == previous_color:
-            continue
-
-        # Count same-colour candles before trigger.
-        count = 0
-        j = i - 1
-
-        while (
-            j >= 0 and
-            ha_df["Color"].iloc[j] == previous_color
+        if (
+            ha_df["Color"].iloc[i]
+            != ha_df["Color"].iloc[i-1]
         ):
-            count += 1
-            j -= 1
-
-        if count >= MIN_SAME_COLOR:
             trigger_idx = i
             break
 
     if trigger_idx is None:
+        return None
+
+    # Count previous same-colour candles
+    previous_color = ha_df["Color"].iloc[
+        trigger_idx-1
+    ]
+
+    count = 0
+    j = trigger_idx - 1
+
+    while (
+        j >= 0
+        and ha_df["Color"].iloc[j] == previous_color
+    ):
+        count += 1
+        j -= 1
+
+    if count < MIN_SAME_COLOR:
         return None
 
     trigger_high = float(
@@ -402,28 +395,25 @@ def detect_ha_reversal_breakout(ha_df, raw_df):
         ha_df["Low"].iloc[trigger_idx]
     )
 
-    # If a previous candle already broke the range,
-    # do not generate a late signal.
+    # Previous breakout? Ignore late signals.
     previous_closes = raw_df["Close"].iloc[
-        trigger_idx + 1:confirm_idx
+        trigger_idx+1:confirm_idx
     ]
 
-    if len(previous_closes) > 0:
+    if len(previous_closes):
 
-        already_broken = (
+        if (
             (previous_closes > trigger_high).any()
             or
             (previous_closes < trigger_low).any()
-        )
-
-        if already_broken:
+        ):
             return None
 
     candle_time = ha_df.index[
         confirm_idx
     ].strftime("%d %b %H:%M")
 
-    # BUY breakout
+    # BUY breakout: actual candle close above trigger high
     if (
         confirm_close > trigger_high
         and confirm_color == "GREEN"
@@ -440,14 +430,14 @@ def detect_ha_reversal_breakout(ha_df, raw_df):
             "side": "BUY",
             "entry": round(entry, 2),
             "sl": round(sl, 2),
-            "t1": round(entry + risk * 1.5, 2),
-            "t2": round(entry + risk * 2.5, 2),
+            "t1": round(entry + risk*1.5, 2),
+            "t2": round(entry + risk*2.5, 2),
             "trigger_high": round(trigger_high, 2),
             "trigger_low": round(trigger_low, 2),
             "candle_time": candle_time
         }
 
-    # SELL breakout
+    # SELL breakout: actual candle close below trigger low
     if (
         confirm_close < trigger_low
         and confirm_color == "RED"
@@ -464,8 +454,8 @@ def detect_ha_reversal_breakout(ha_df, raw_df):
             "side": "SELL",
             "entry": round(entry, 2),
             "sl": round(sl, 2),
-            "t1": round(entry - risk * 1.5, 2),
-            "t2": round(entry - risk * 2.5, 2),
+            "t1": round(entry - risk*1.5, 2),
+            "t2": round(entry - risk*2.5, 2),
             "trigger_high": round(trigger_high, 2),
             "trigger_low": round(trigger_low, 2),
             "candle_time": candle_time
@@ -474,28 +464,37 @@ def detect_ha_reversal_breakout(ha_df, raw_df):
     return None
 
 
-# ==========================================
-# DATA EXTRACTION
-# ==========================================
+# =====================================================
+# 7. YAHOO DATA HELPERS
+# =====================================================
 
-def get_symbol_data(all_data, symbol):
+def get_symbol_data(data, symbol):
 
     try:
+        if isinstance(data.columns, pd.MultiIndex):
 
-        if isinstance(all_data.columns, pd.MultiIndex):
+            if symbol in data.columns.get_level_values(0):
+                df = data[symbol].copy()
 
-            if symbol in all_data.columns.get_level_values(0):
-                df = all_data[symbol].copy()
+            elif symbol in data.columns.get_level_values(1):
+                df = data.xs(
+                    symbol,
+                    axis=1,
+                    level=1
+                ).copy()
 
             else:
                 return pd.DataFrame()
 
         else:
-            df = all_data.copy()
+            df = data.copy()
 
-        df = df.dropna(subset=["Close"])
+        required = ["Open", "High", "Low", "Close"]
 
-        return df
+        if not all(c in df.columns for c in required):
+            return pd.DataFrame()
+
+        return df.dropna(subset=required)
 
     except Exception:
         return pd.DataFrame()
@@ -514,9 +513,9 @@ def convert_timezone(df):
     return df.sort_index()
 
 
-# ==========================================
-# MARKET SCANNER
-# ==========================================
+# =====================================================
+# 8. MARKET SCANNER
+# =====================================================
 
 def run_market_scan():
 
@@ -529,7 +528,7 @@ def run_market_scan():
 
     try:
 
-        all_data = yf.download(
+        data = yf.download(
             TOP_100_NSE,
             period="5d",
             interval="5m",
@@ -537,95 +536,86 @@ def run_market_scan():
             progress=False,
             threads=True,
             auto_adjust=False,
-            timeout=30
+            timeout=35
         )
 
-        if all_data is None or all_data.empty:
-            return
+        if data is None or data.empty:
+            raise ValueError("Yahoo Finance returned empty data")
 
-    except Exception:
+    except Exception as e:
+
+        vault["last_scan"] = now_str
+        vault["scan_error"] = str(e)[:250]
+        save_vault(vault)
         return
 
     latest_prices = {}
     latest_colors = {}
 
-    for sym in TOP_100_NSE:
+    for symbol in TOP_100_NSE:
 
-        clean_name = sym.replace(".NS", "")
+        name = symbol.replace(".NS", "")
 
         try:
 
-            raw_5m = get_symbol_data(all_data, sym)
+            raw = get_symbol_data(data, symbol)
 
-            if raw_5m.empty:
+            if raw.empty:
                 continue
 
-            raw_5m = convert_timezone(raw_5m)
+            raw = convert_timezone(raw)
 
-            if len(raw_5m) < 10:
+            if len(raw) < 10:
                 continue
 
-            ltp = float(raw_5m["Close"].iloc[-1])
+            # Latest available price
+            ltp = float(raw["Close"].iloc[-1])
+            latest_prices[name] = round(ltp, 2)
 
-            latest_prices[clean_name] = round(ltp, 2)
-
-            # Build every requested timeframe.
             for minutes in TIMEFRAMES:
 
                 tf = f"{minutes}m"
 
-                df_tf = resample_to_tf(
-                    raw_5m,
-                    minutes
-                )
+                df = resample_to_tf(raw, minutes)
+                df = completed_candles(df, minutes)
 
-                df_tf = get_completed_candles(
-                    df_tf,
-                    minutes
-                )
-
-                if len(df_tf) < 5:
+                if len(df) < 5:
                     continue
 
-                ha_df = compute_heikin_ashi(df_tf)
+                ha = compute_heikin_ashi(df)
 
-                # Latest completed HA colour.
-                current_color = ha_df["Color"].iloc[-1]
+                latest_colors[(name, tf)] = ha["Color"].iloc[-1]
 
-                latest_colors[(clean_name, tf)] = current_color
-
-                # Find breakout signal.
-                sig = detect_ha_reversal_breakout(
-                    ha_df,
-                    df_tf
+                signal = detect_ha_reversal_breakout(
+                    ha,
+                    df
                 )
 
-                if sig is None:
+                if signal is None:
                     continue
 
                 trade_id = (
-                    f"{clean_name}_{tf}_{sig['candle_time']}"
+                    f"{name}_{tf}_{signal['candle_time']}"
                 )
 
-                # Do not duplicate same candle signal.
                 if trade_id not in trades:
 
                     trades[trade_id] = {
                         "id": trade_id,
-                        "symbol": clean_name,
+                        "symbol": name,
                         "tf": tf,
-                        "side": sig["side"],
-                        "entry": sig["entry"],
-                        "sl": sig["sl"],
-                        "t1": sig["t1"],
-                        "t2": sig["t2"],
-                        "trigger_high": sig["trigger_high"],
-                        "trigger_low": sig["trigger_low"],
+                        "side": signal["side"],
+                        "entry": signal["entry"],
+                        "sl": signal["sl"],
+                        "t1": signal["t1"],
+                        "t2": signal["t2"],
+                        "trigger_high": signal["trigger_high"],
+                        "trigger_low": signal["trigger_low"],
                         "ltp": round(ltp, 2),
                         "entry_time": datetime.now(
                             IST
                         ).strftime("%a %I:%M %p"),
-                        "candle_time": sig["candle_time"],
+                        "candle_time": signal["candle_time"],
                         "status": "OPEN",
                         "hit_time": None,
                         "t1_hit": False,
@@ -635,301 +625,230 @@ def run_market_scan():
         except Exception:
             continue
 
-    # ======================================
-    # UPDATE OPEN TRADES
-    # ======================================
+    # =================================================
+    # 9. UPDATE OPEN TRADES
+    # =================================================
 
-    for tid, t in trades.items():
+    for trade in trades.values():
 
-        sym = t["symbol"]
-        tf = t["tf"]
+        name = trade.get("symbol")
+        tf = trade.get("tf")
 
-        if sym not in latest_prices:
+        if name not in latest_prices:
             continue
 
-        curr = round(latest_prices[sym], 2)
-        t["ltp"] = curr
+        ltp = latest_prices[name]
+        trade["ltp"] = ltp
 
-        if t["status"] != "OPEN":
+        if trade.get("status") != "OPEN":
             continue
 
-        # Record targets without closing momentum trade.
-        if t["side"] == "BUY":
+        side = trade.get("side")
+        sl = float(trade.get("sl", 0))
+        t1 = float(trade.get("t1", 0))
+        t2 = float(trade.get("t2", 0))
 
-            if curr >= t["t1"]:
-                t["t1_hit"] = True
+        current_color = latest_colors.get((name, tf))
 
-            if curr >= t["t2"]:
-                t["t2_hit"] = True
+        if side == "BUY":
 
-            # SL gets priority.
-            if curr <= t["sl"]:
-                t["status"] = "SL HIT"
+            if ltp >= t1:
+                trade["t1_hit"] = True
 
-            else:
+            if ltp >= t2:
+                trade["t2_hit"] = True
 
-                current_color = latest_colors.get(
-                    (sym, tf)
-                )
+            if ltp <= sl:
+                trade["status"] = "SL HIT"
 
-                # Exit when opposite HA candle closes.
-                if current_color == "RED":
-                    t["status"] = "COLOR EXIT"
+            elif current_color == "RED":
+                trade["status"] = "COLOR EXIT"
 
-        elif t["side"] == "SELL":
+        elif side == "SELL":
 
-            if curr <= t["t1"]:
-                t["t1_hit"] = True
+            if ltp <= t1:
+                trade["t1_hit"] = True
 
-            if curr <= t["t2"]:
-                t["t2_hit"] = True
+            if ltp <= t2:
+                trade["t2_hit"] = True
 
-            if curr >= t["sl"]:
-                t["status"] = "SL HIT"
+            if ltp >= sl:
+                trade["status"] = "SL HIT"
 
-            else:
+            elif current_color == "GREEN":
+                trade["status"] = "COLOR EXIT"
 
-                current_color = latest_colors.get(
-                    (sym, tf)
-                )
-
-                if current_color == "GREEN":
-                    t["status"] = "COLOR EXIT"
-
-        if t["status"] != "OPEN":
-
-            t["hit_time"] = datetime.now(
+        if trade.get("status") != "OPEN":
+            trade["hit_time"] = datetime.now(
                 IST
             ).strftime("%a %I:%M %p")
 
     vault["trades"] = trades
     vault["last_scan"] = now_str
+    vault["scan_error"] = ""
 
     save_vault(vault)
 
 
-# ==========================================
-# BACKGROUND WORKER
-# ==========================================
+# =====================================================
+# 10. BACKGROUND SCANNER
+# =====================================================
 
+@st.cache_resource
 def start_background_worker():
 
-    if not st.session_state.get("worker_started"):
+    def worker():
 
-        st.session_state["worker_started"] = True
+        while True:
 
-        def loop():
+            try:
+                run_market_scan()
+            except Exception:
+                pass
 
-            while True:
+            time.sleep(SCAN_SECONDS)
 
-                try:
-                    run_market_scan()
-                except Exception:
-                    pass
+    thread = threading.Thread(
+        target=worker,
+        daemon=True
+    )
 
-                time.sleep(SCAN_SECONDS)
+    thread.start()
 
-        thread = threading.Thread(
-            target=loop,
-            daemon=True
-        )
-
-        thread.start()
+    return True
 
 
 start_background_worker()
 
 
-# ==========================================
-# TRADE CARD
-# ==========================================
+# =====================================================
+# 11. TRADE CARD
+# =====================================================
 
 def render_trade_card(t):
 
+    side = t.get("side", "BUY")
+
     side_cls = (
         "card-buy"
-        if t["side"] == "BUY"
+        if side == "BUY"
         else "card-sell"
     )
 
-    side_badge = (
-        "side-buy"
-        if t["side"] == "BUY"
-        else "side-sell"
-    )
-
-    if t["status"] == "SL HIT":
+    if t.get("status") == "SL HIT":
 
         side_cls += " card-hit-sl"
+        status = '<span class="status-pill-loss">❌ SL HIT</span>'
 
-        status_html = (
-            '<span class="status-pill-loss">'
-            '❌ SL HIT'
-            '</span>'
-        )
-
-    elif t["status"] == "COLOR EXIT":
+    elif t.get("status") == "COLOR EXIT":
 
         side_cls += " card-color-exit"
-
-        status_html = (
-            '<span class="status-pill-exit">'
-            '↩ COLOR EXIT'
-            '</span>'
-        )
+        status = '<span class="status-pill-exit">↩ COLOR EXIT</span>'
 
     else:
 
-        status_html = (
-            '<span class="status-pill-open">'
-            '● MOMENTUM ACTIVE'
-            '</span>'
-        )
+        status = '<span class="status-pill-open">● MOMENTUM ACTIVE</span>'
 
     t1_text = (
-        "✅ T1 HIT"
-        if t.get("t1_hit")
-        else f"₹{t['t1']}"
+        "✅ HIT"
+        if t.get("t1_hit", False)
+        else f"₹{t.get('t1', 0)}"
     )
 
     t2_text = (
-        "✅ T2 HIT"
-        if t.get("t2_hit")
-        else f"₹{t['t2']}"
+        "✅ HIT"
+        if t.get("t2_hit", False)
+        else f"₹{t.get('t2', 0)}"
     )
 
     html = f"""
-    <div class="trade-card {side_cls}">
-
-        <div class="row-main">
-
-            <div class="sym-box">
-
-                <span class="sym-name">
-                    {t['symbol']}
-                </span>
-
-                <span class="tf-pill">
-                    {t['tf']}
-                </span>
-
-                <span class="{side_badge}">
-                    {t['side']}
-                </span>
-
-                <span class="small-meta">
-                    Signal: {t['entry_time']}
-                    | Candle: {t['candle_time']}
-                </span>
-
-            </div>
-
-            <div>{status_html}</div>
-
-        </div>
-
-        <div class="levels-row">
-
-            <span>Entry: <b>₹{t['entry']}</b></span>
-
-            <span>
-                LTP: <b>₹{t['ltp']}</b>
-            </span>
-
-            <span class="lvl-t">
-                T1: <b>{t1_text}</b>
-            </span>
-
-            <span class="lvl-t">
-                T2: <b>{t2_text}</b>
-            </span>
-
-            <span class="lvl-sl">
-                SL: <b>₹{t['sl']}</b>
-            </span>
-
-            <span>
-                Trigger H: <b>₹{t['trigger_high']}</b>
-            </span>
-
-            <span>
-                Trigger L: <b>₹{t['trigger_low']}</b>
-            </span>
-
-        </div>
-
+<div class="trade-card {side_cls}">
+  <div class="row-main">
+    <div class="sym-box">
+      <span class="sym-name">{t.get('symbol', 'N/A')}</span>
+      <span class="tf-pill">{t.get('tf', '')}</span>
+      <span class="{'side-buy' if side == 'BUY' else 'side-sell'}">{side}</span>
+      <span class="small-meta">{t.get('entry_time', '')}</span>
     </div>
-    """
+    <div>{status}</div>
+  </div>
+  <div class="levels-row">
+    <span>Entry: <b>₹{t.get('entry', 0)}</b></span>
+    <span>LTP: <b>₹{t.get('ltp', 0)}</b></span>
+    <span class="lvl-t">T1: <b>{t1_text}</b></span>
+    <span class="lvl-t">T2: <b>{t2_text}</b></span>
+    <span class="lvl-sl">SL: <b>₹{t.get('sl', 0)}</b></span>
+    <span>High: <b>₹{t.get('trigger_high', 0)}</b></span>
+    <span>Low: <b>₹{t.get('trigger_low', 0)}</b></span>
+  </div>
+</div>
+"""
 
     st.markdown(
-        html,
+        textwrap.dedent(html),
         unsafe_allow_html=True
     )
 
 
-# ==========================================
-# LIVE DASHBOARD
-# ==========================================
+# =====================================================
+# 12. LIVE DASHBOARD
+# =====================================================
 
 @st.fragment(run_every=15)
 def live_dashboard():
 
     vault = load_vault()
 
-    trades_list = list(
+    trades = list(
         vault.get("trades", {}).values()
     )
 
-    trades_list.reverse()
+    trades.reverse()
 
-    # Header
-    st.markdown(f"""
-    <div class="top-bar">
+    # HEADER - FIXED HTML INDENTATION
+    header = f"""
+<div class="top-bar">
+  <div class="brand-title">
+    📊 QuantPulse HA | TOP 100 NSE
+  </div>
+  <div class="live-badge">
+    ● SCANNER | {vault.get('last_scan', 'Waiting')}
+  </div>
+</div>
+"""
 
-        <div class="brand-title">
-            📊 QuantPulse HA • TOP 100 NSE
-        </div>
+    st.markdown(
+        textwrap.dedent(header),
+        unsafe_allow_html=True
+    )
 
-        <div class="live-badge">
-            ● LIVE • Updated: {vault.get('last_scan')}
-        </div>
+    if vault.get("scan_error"):
+        st.warning(
+            "Data scan issue: " + vault["scan_error"]
+        )
 
-    </div>
-    """, unsafe_allow_html=True)
+    # CONTROLS
+    c1, c2, c3 = st.columns([2, 2, 1])
 
-    # Navigation
-    col1, col2, col3 = st.columns([2, 2, 1])
+    with c1:
 
-    with col1:
-
-        view_mode = st.radio(
+        view = st.radio(
             "View",
-            [
-                "🔥 Live Signals",
-                "📒 Weekly History"
-            ],
+            ["🔥 Live Signals", "📒 Weekly History"],
             horizontal=True,
             label_visibility="collapsed"
         )
 
-    with col2:
+    with c2:
 
         tf_filter = st.radio(
             "Timeframe",
-            [
-                "ALL",
-                "5m",
-                "10m",
-                "15m",
-                "20m",
-                "25m",
-                "30m"
-            ],
+            ["ALL", "5m", "10m", "15m", "20m", "25m", "30m"],
             horizontal=True,
             label_visibility="collapsed"
         )
 
-    with col3:
+    with c3:
 
         if st.button(
             "🔄 Scan Now",
@@ -939,146 +858,115 @@ def live_dashboard():
             run_market_scan()
             st.rerun()
 
-    # Filter
     if tf_filter != "ALL":
 
-        trades_list = [
-            t for t in trades_list
-            if t["tf"] == tf_filter
+        trades = [
+            t for t in trades
+            if t.get("tf") == tf_filter
         ]
 
-    # ======================================
+    # =================================================
     # LIVE SIGNALS
-    # ======================================
+    # =================================================
 
-    if view_mode == "🔥 Live Signals":
+    if view == "🔥 Live Signals":
 
-        open_trades = [
-            t for t in trades_list
-            if t["status"] == "OPEN"
+        active = [
+            t for t in trades
+            if t.get("status") == "OPEN"
         ]
 
-        buy_trades = [
-            t for t in open_trades
-            if t["side"] == "BUY"
+        buys = [
+            t for t in active
+            if t.get("side") == "BUY"
         ]
 
-        sell_trades = [
-            t for t in open_trades
-            if t["side"] == "SELL"
+        sells = [
+            t for t in active
+            if t.get("side") == "SELL"
         ]
 
-        st.markdown(
-            "### 🟢 BUY Setups"
-        )
+        st.markdown("### 🟢 BUY Setups")
 
-        if buy_trades:
+        if buys:
 
-            for t in buy_trades:
-                render_trade_card(t)
+            for trade in buys:
+                render_trade_card(trade)
 
         else:
             st.info("Abhi koi active BUY signal nahi hai.")
 
-        st.markdown(
-            "### 🔴 SELL Setups"
-        )
+        st.markdown("### 🔴 SELL Setups")
 
-        if sell_trades:
+        if sells:
 
-            for t in sell_trades:
-                render_trade_card(t)
+            for trade in sells:
+                render_trade_card(trade)
 
         else:
             st.info("Abhi koi active SELL signal nahi hai.")
 
-    # ======================================
+    # =================================================
     # WEEKLY HISTORY
-    # ======================================
+    # =================================================
 
     else:
 
-        closed_trades = [
-            t for t in trades_list
-            if t["status"] in (
-                "SL HIT",
-                "COLOR EXIT"
-            )
+        closed = [
+            t for t in trades
+            if t.get("status") in ("SL HIT", "COLOR EXIT")
         ]
 
-        active_trades = [
-            t for t in trades_list
-            if t["status"] == "OPEN"
+        active = [
+            t for t in trades
+            if t.get("status") == "OPEN"
         ]
 
-        sl_count = sum(
-            1 for t in closed_trades
-            if t["status"] == "SL HIT"
+        sl_hits = sum(
+            t.get("status") == "SL HIT"
+            for t in closed
         )
 
-        exit_count = sum(
-            1 for t in closed_trades
-            if t["status"] == "COLOR EXIT"
+        color_exits = sum(
+            t.get("status") == "COLOR EXIT"
+            for t in closed
         )
 
-        t1_count = sum(
-            1 for t in trades_list
-            if t.get("t1_hit")
+        t1_hits = sum(
+            t.get("t1_hit", False)
+            for t in trades
         )
 
-        t2_count = sum(
-            1 for t in trades_list
-            if t.get("t2_hit")
+        t2_hits = sum(
+            t.get("t2_hit", False)
+            for t in trades
         )
 
         m1, m2, m3, m4, m5 = st.columns(5)
 
-        m1.metric(
-            "Week",
-            vault.get("week_id", "")
-        )
-
-        m2.metric(
-            "Active",
-            len(active_trades)
-        )
-
-        m3.metric(
-            "T1 Reached",
-            t1_count
-        )
-
-        m4.metric(
-            "T2 Reached",
-            t2_count
-        )
-
-        m5.metric(
-            "SL Hits",
-            sl_count
-        )
+        m1.metric("Week", vault.get("week_id", ""))
+        m2.metric("Active", len(active))
+        m3.metric("T1 Hits", t1_hits)
+        m4.metric("T2 Hits", t2_hits)
+        m5.metric("SL Hits", sl_hits)
 
         st.markdown("---")
 
         st.markdown(
-            f"### ↩ Colour Exits: {exit_count}"
+            f"### ↩ Colour Exits: {color_exits}"
         )
 
-        if closed_trades:
+        if closed:
 
-            for t in closed_trades:
-                render_trade_card(t)
+            for trade in closed:
+                render_trade_card(trade)
 
         else:
-
-            st.info(
-                "Is week mein abhi koi closed trade record nahi hai."
-            )
+            st.info("Abhi koi closed trade nahi hai.")
 
 
-# ==========================================
-# RUN APP
-# ==========================================
+# =====================================================
+# 13. RUN
+# =====================================================
 
 live_dashboard()
-
