@@ -21,7 +21,7 @@ st.set_page_config(
 )
 
 IST = pytz.timezone("Asia/Kolkata")
-VAULT_FILE = "index_sr_vault.json"
+VAULT_FILE = "index_sr_vault_v2.json"
 
 st.markdown("""
 <style>
@@ -32,17 +32,16 @@ header, footer, #MainMenu, [data-testid="stStatusWidget"] { visibility: hidden !
 [data-testid="stAppViewBlockContainer"], .element-container, .stMarkdown { opacity: 1 !important; transition: none !important; }
 
 .qp-bar { background: #111622; border: 1px solid #1e293b; border-radius: 10px; padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
-.qp-logo { font-size: 1.15rem; font-weight: 800; color: #f8fafc; letter-spacing: -0.3px; }
+.qp-logo { font-size: 1.12rem; font-weight: 800; color: #f8fafc; letter-spacing: -0.3px; }
 .qp-live-dot { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: #10b981; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); padding: 3px 10px; border-radius: 999px; }
 
-.idx-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; margin-bottom: 10px; }
-.idx-card { background: #101520; border: 1px solid #1e293b; border-radius: 8px; padding: 8px 12px; font-family: 'JetBrains Mono', monospace; }
+.idx-card { background: #101520; border: 1px solid #1e293b; border-radius: 9px; padding: 10px 14px; font-family: 'JetBrains Mono', monospace; margin-bottom: 6px; }
 .idx-name { font-size: 0.78rem; color: #94a3b8; font-weight: 700; }
-.idx-ltp { font-size: 1.05rem; color: #f8fafc; font-weight: 800; margin: 2px 0; }
-.idx-sr { font-size: 0.72rem; color: #cbd5e1; }
+.idx-ltp { font-size: 1.15rem; color: #f8fafc; font-weight: 800; margin: 3px 0; }
+.idx-sr { font-size: 0.74rem; color: #cbd5e1; }
 
 .stTabs [data-baseweb="tab-list"] { gap: 8px; background-color: #0f141f; padding: 5px; border-radius: 10px; border: 1px solid #1e293b; }
-.stTabs [data-baseweb="tab"] { flex: 1; justify-content: center; height: 40px; border-radius: 8px; font-weight: 700; font-size: 0.88rem; color: #94a3b8; background: transparent; border: none !important; }
+.stTabs [data-baseweb="tab"] { flex: 1; justify-content: center; height: 40px; border-radius: 8px; font-weight: 700; font-size: 0.86rem; color: #94a3b8; background: transparent; border: none !important; }
 .stTabs [aria-selected="true"] { background: #2563eb !important; color: #ffffff !important; }
 .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none !important; }
 
@@ -76,8 +75,8 @@ INDICES = {
 }
 
 TIMEFRAMES = [
-    ("1m", "1d"),
-    ("3m", "1d"),
+    ("1m", "2d"),
+    ("3m", "2d"),
     ("5m", "5d"),
     ("15m", "5d")
 ]
@@ -104,9 +103,9 @@ def load_vault():
         "active_trades": {},
         "history_7d": [],
         "levels": {
-            "NIFTY 50": {"ltp": 0, "res": 0, "sup": 0},
-            "BANK NIFTY": {"ltp": 0, "res": 0, "sup": 0},
-            "SENSEX": {"ltp": 0, "res": 0, "sup": 0}
+            "NIFTY 50": {"ltp": 0.0, "res": 0.0, "sup": 0.0},
+            "BANK NIFTY": {"ltp": 0.0, "res": 0.0, "sup": 0.0},
+            "SENSEX": {"ltp": 0.0, "res": 0.0, "sup": 0.0}
         },
         "last_scan": now.strftime("%I:%M:%S %p")
     }
@@ -140,9 +139,8 @@ def save_vault(data):
 # ==========================================
 def fetch_ohlcv(ticker, period, interval):
     try:
-        # yfinance supports 1m, 5m, 15m directly; for 3m resample 1m candles cleanly
         fetch_int = "1m" if interval == "3m" else interval
-        df = yf.download(ticker, period=period, interval=fetch_int, progress=False, threads=False, timeout=4)
+        df = yf.download(ticker, period=period, interval=fetch_int, progress=False, threads=False, timeout=5)
         if df is None or df.empty:
             return None
         if isinstance(df.columns, pd.MultiIndex):
@@ -163,18 +161,12 @@ def fetch_ohlcv(ticker, period, interval):
         return None
 
 def detect_sr_breakout_confirmed(df, tf_label):
-    """
-    1. Identifies strong Support & Resistance zone from previous 20 candles (excluding last 2 candles).
-    2. Checks Breakout Candle (iloc[-2]): closed cleanly above Resistance or below Support.
-    3. Checks Confirmation Candle (iloc[-1]): strong follow-through candle confirming breakout
-       without falling back inside the S&R zone.
-    """
     zone = df.iloc[-22:-2]
     res_level = round(float(zone["High"].max()), 2)
     sup_level = round(float(zone["Low"].min()), 2)
 
-    brk_candle = df.iloc[-2]   # Candle that broke S/R
-    conf_candle = df.iloc[-1]  # Confirmation candle after breakout
+    brk_candle = df.iloc[-2]   # Breakout Candle
+    conf_candle = df.iloc[-1]  # Confirmation Candle
 
     brk_open = float(brk_candle["Open"])
     brk_close = float(brk_candle["Close"])
@@ -186,24 +178,20 @@ def detect_sr_breakout_confirmed(df, tf_label):
     conf_high = float(conf_candle["High"])
     conf_low = float(conf_candle["Low"])
 
-    # Average candle range to avoid tiny doji fakeouts
     avg_range = float((zone["High"] - zone["Low"]).mean())
     brk_body = abs(brk_close - brk_open)
     conf_body = abs(conf_close - conf_open)
 
-    # RR multiplier based on timeframe
     rr = 2.0 if tf_label in ["1m", "3m"] else 2.2
 
-    # --- RESISTANCE BREAKOUT + BULLISH CONFIRMATION ---
-    # 1) Breakout candle closed above Resistance with solid body
-    # 2) Confirmation candle is green, holds above Resistance, and breaks Breakout Candle High
+    # RESISTANCE BREAKOUT + BULLISH CONFIRMATION CANDLE -> BUY (CE)
     if (
         brk_close > res_level
-        and brk_body >= avg_range * 0.35
+        and brk_body >= avg_range * 0.30
         and conf_close > conf_open
-        and conf_low >= res_level * 0.9992
+        and conf_low >= res_level * 0.9990
         and conf_close > brk_high
-        and conf_body >= avg_range * 0.25
+        and conf_body >= avg_range * 0.20
     ):
         entry = round(conf_close, 2)
         sl = round(min(brk_low, res_level - (avg_range * 0.4)), 2)
@@ -211,16 +199,14 @@ def detect_sr_breakout_confirmed(df, tf_label):
         target = round(entry + (risk * rr), 2)
         return ("BUY", entry, target, sl, res_level, sup_level, f"Res {res_level} Break + Confirm")
 
-    # --- SUPPORT BREAKDOWN + BEARISH CONFIRMATION ---
-    # 1) Breakout candle closed below Support with solid body
-    # 2) Confirmation candle is red, stays below Support, and breaks Breakout Candle Low
+    # SUPPORT BREAKDOWN + BEARISH CONFIRMATION CANDLE -> SELL (PE)
     if (
         brk_close < sup_level
-        and brk_body >= avg_range * 0.35
+        and brk_body >= avg_range * 0.30
         and conf_close < conf_open
-        and conf_high <= sup_level * 1.0008
+        and conf_high <= sup_level * 1.0010
         and conf_close < brk_low
-        and conf_body >= avg_range * 0.25
+        and conf_body >= avg_range * 0.20
     ):
         entry = round(conf_close, 2)
         sl = round(max(brk_high, sup_level + (avg_range * 0.4)), 2)
@@ -232,7 +218,7 @@ def detect_sr_breakout_confirmed(df, tf_label):
 
 def fetch_verified_1m_quote(ticker):
     try:
-        df = yf.download(ticker, period="1d", interval="1m", progress=False, threads=False, timeout=4)
+        df = yf.download(ticker, period="2d", interval="1m", progress=False, threads=False, timeout=5)
         if df is not None and not df.empty:
             if isinstance(df.columns, pd.MultiIndex):
                 df.columns = df.columns.get_level_values(0)
@@ -246,111 +232,122 @@ def fetch_verified_1m_quote(ticker):
                 }
     except Exception:
         pass
+    try:
+        tk = yf.Ticker(ticker)
+        px = tk.fast_info.get("last_price")
+        if px and not np.isnan(px):
+            v = round(float(px), 2)
+            return {"close": v, "high": v, "low": v}
+    except Exception:
+        pass
     return None
 
+def run_full_scan_once():
+    vault = load_vault()
+    now_ist = get_now_ist()
+    full_ts = now_ist.strftime("%a %d %b, %I:%M:%S %p")
+    day_tag = now_ist.strftime("%a")
+
+    # Fetch live quotes for all 3 indices
+    live_quotes = {}
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        fut_map = {ex.submit(fetch_verified_1m_quote, tkr): name for name, tkr in INDICES.items()}
+        for fut in as_completed(fut_map):
+            name = fut_map[fut]
+            q = fut.result()
+            if q is not None:
+                live_quotes[name] = q
+                vault["levels"][name]["ltp"] = q["close"]
+
+    # Check active trades for Target / SL hits
+    completed_keys = []
+    for sig_id, sig in vault["active_trades"].items():
+        q = live_quotes.get(sig["symbol"])
+        if q is None:
+            continue
+        sig["ltp"] = q["close"]
+        is_buy = sig["direction"] == "BUY"
+        hit_status = None
+        verified_px = None
+
+        if is_buy:
+            if q["high"] >= sig["target"]:
+                hit_status = "TARGET"
+                verified_px = sig["target"]
+            elif q["low"] <= sig["sl"]:
+                hit_status = "SL"
+                verified_px = sig["sl"]
+        else:
+            if q["low"] <= sig["target"]:
+                hit_status = "TARGET"
+                verified_px = sig["target"]
+            elif q["high"] >= sig["sl"]:
+                hit_status = "SL"
+                verified_px = sig["sl"]
+
+        if hit_status:
+            sig["status"] = hit_status
+            sig["hit_price"] = verified_px
+            sig["hit_time"] = full_ts
+            sig["hit_day"] = day_tag
+            vault["history_7d"].insert(0, sig)
+            completed_keys.append(sig_id)
+
+    for k in completed_keys:
+        del vault["active_trades"][k]
+
+    # Scan 1m, 3m, 5m, 15m S&R Breakouts + Confirmation Candle
+    for idx_name, tkr in INDICES.items():
+        for tf_label, period in TIMEFRAMES:
+            df = fetch_ohlcv(tkr, period, tf_label)
+            if df is None:
+                continue
+            direction, ltp, tgt, sl, res_lvl, sup_lvl, reason = detect_sr_breakout_confirmed(df, tf_label)
+            if tf_label == "5m" or vault["levels"][idx_name]["res"] == 0:
+                vault["levels"][idx_name]["res"] = res_lvl
+                vault["levels"][idx_name]["sup"] = sup_lvl
+            if vault["levels"][idx_name]["ltp"] == 0:
+                vault["levels"][idx_name]["ltp"] = ltp
+
+            if direction is not None:
+                sig_id = f"{idx_name}_{tf_label}_{direction}"
+                if sig_id not in vault["active_trades"]:
+                    vault["active_trades"][sig_id] = {
+                        "symbol": idx_name,
+                        "ticker": tkr,
+                        "tf": tf_label,
+                        "direction": direction,
+                        "entry": ltp,
+                        "ltp": ltp,
+                        "target": tgt,
+                        "sl": sl,
+                        "reason": reason,
+                        "time": full_ts,
+                        "status": "ACTIVE"
+                    }
+
+    vault["last_scan"] = now_ist.strftime("%I:%M:%S %p")
+    save_vault(vault)
+    return vault
+
 # ==========================================
-# 4. BACKGROUND SCANNER & HIT VERIFIER
+# 4. BACKGROUND SCANNER WORKER
 # ==========================================
 def background_engine_loop():
-    cycle = 0
     while True:
         try:
-            vault = load_vault()
-            now_ist = get_now_ist()
-            full_ts = now_ist.strftime("%a %d %b, %I:%M:%S %p")
-            day_tag = now_ist.strftime("%a")
-
-            # 1. Verify active trades against 1m candle High/Low every 1 second
-            live_quotes = {}
-            with ThreadPoolExecutor(max_workers=3) as ex:
-                fut_map = {ex.submit(fetch_verified_1m_quote, tkr): name for name, tkr in INDICES.items()}
-                for fut in as_completed(fut_map):
-                    name = fut_map[fut]
-                    q = fut.result()
-                    if q is not None:
-                        live_quotes[name] = q
-                        vault["levels"][name]["ltp"] = q["close"]
-
-            completed_keys = []
-            for sig_id, sig in vault["active_trades"].items():
-                q = live_quotes.get(sig["symbol"])
-                if q is None:
-                    continue
-
-                sig["ltp"] = q["close"]
-                is_buy = sig["direction"] == "BUY"
-                hit_status = None
-                verified_px = None
-
-                if is_buy:
-                    if q["high"] >= sig["target"]:
-                        hit_status = "TARGET"
-                        verified_px = sig["target"]
-                    elif q["low"] <= sig["sl"]:
-                        hit_status = "SL"
-                        verified_px = sig["sl"]
-                else:
-                    if q["low"] <= sig["target"]:
-                        hit_status = "TARGET"
-                        verified_px = sig["target"]
-                    elif q["high"] >= sig["sl"]:
-                        hit_status = "SL"
-                        verified_px = sig["sl"]
-
-                if hit_status:
-                    sig["status"] = hit_status
-                    sig["hit_price"] = verified_px
-                    sig["hit_time"] = full_ts
-                    sig["hit_day"] = day_tag
-                    vault["history_7d"].insert(0, sig)
-                    completed_keys.append(sig_id)
-
-            for k in completed_keys:
-                del vault["active_trades"][k]
-
-            # 2. Scan 1m, 3m, 5m, 15m S&R breakouts with confirmation candle every 5 seconds
-            if cycle % 5 == 0:
-                for idx_name, tkr in INDICES.items():
-                    for tf_label, period in TIMEFRAMES:
-                        df = fetch_ohlcv(tkr, period, tf_label)
-                        if df is None:
-                            continue
-                        direction, ltp, tgt, sl, res_lvl, sup_lvl, reason = detect_sr_breakout_confirmed(df, tf_label)
-                        if tf_label == "5m":
-                            vault["levels"][idx_name]["res"] = res_lvl
-                            vault["levels"][idx_name]["sup"] = sup_lvl
-                        if vault["levels"][idx_name]["ltp"] == 0:
-                            vault["levels"][idx_name]["ltp"] = ltp
-
-                        if direction is not None:
-                            sig_id = f"{idx_name}_{tf_label}_{direction}"
-                            if sig_id not in vault["active_trades"]:
-                                vault["active_trades"][sig_id] = {
-                                    "symbol": idx_name,
-                                    "ticker": tkr,
-                                    "tf": tf_label,
-                                    "direction": direction,
-                                    "entry": ltp,
-                                    "ltp": ltp,
-                                    "target": tgt,
-                                    "sl": sl,
-                                    "level": res_lvl if direction == "BUY" else sup_lvl,
-                                    "reason": reason,
-                                    "time": full_ts,
-                                    "status": "ACTIVE"
-                                }
-
-                vault["last_scan"] = now_ist.strftime("%I:%M:%S %p")
-
-            save_vault(vault)
+            run_full_scan_once()
         except Exception:
             pass
-
-        cycle += 1
-        time.sleep(1)
+        time.sleep(4)
 
 @st.cache_resource
 def start_background_worker():
+    # Run once immediately on boot so LTP/RES/SUP are never 0.00
+    try:
+        run_full_scan_once()
+    except Exception:
+        pass
     t = threading.Thread(target=background_engine_loop, daemon=True)
     t.start()
     return True
@@ -373,35 +370,22 @@ def render_live_terminal():
     tgt_hits_all = [x for x in history_7d if x.get("status") == "TARGET"]
     sl_hits_all = [x for x in history_7d if x.get("status") == "SL"]
 
-    # Calculate Total Net Points across 7 Days
     net_pts = 0.0
     for item in history_7d:
         ent = float(item.get("entry", 0))
         ex_px = float(item.get("hit_price", ent))
-        pts = (ex_px - ent) if item.get("direction") == "BUY" else (ent - ex_px)
-        net_pts += pts
+        net_pts += (ex_px - ent) if item.get("direction") == "BUY" else (ent - ex_px)
     net_pts = round(net_pts, 2)
 
-    st.markdown(f"""
-    <div class="qp-bar">
-        <div class="qp-logo">⚡ QuantPulse Pro &bull; NIFTY 50 &bull; BANK NIFTY &bull; SENSEX (1m–15m S&amp;R)</div>
-        <div class="qp-live-dot">&bull; LIVE 1s | {now_ist.strftime("%I:%M:%S %p")} IST</div>
-    </div>
-    """, unsafe_allow_html=True)
+    header_html = f'<div class="qp-bar"><div class="qp-logo">⚡ QuantPulse Pro &bull; NIFTY 50 &bull; BANK NIFTY &bull; SENSEX (1m–15m S&amp;R)</div><div class="qp-live-dot">&bull; LIVE | {now_ist.strftime("%I:%M:%S %p")} IST</div></div>'
+    st.markdown(header_html, unsafe_allow_html=True)
 
-    # Live Index Levels & 5m Support / Resistance Strip
-    cards_html = '<div class="idx-grid">'
-    for idx_name in ["NIFTY 50", "BANK NIFTY", "SENSEX"]:
-        lv = levels.get(idx_name, {"ltp": 0, "res": 0, "sup": 0})
-        cards_html += f"""
-        <div class="idx-card">
-            <div class="idx-name">{idx_name}</div>
-            <div class="idx-ltp">{lv['ltp']:,.2f}</div>
-            <div class="idx-sr"><span style="color:#ef4444;">RES: {lv['res']:,.2f}</span> &nbsp;|&nbsp; <span style="color:#10b981;">SUP: {lv['sup']:,.2f}</span></div>
-        </div>
-        """
-    cards_html += "</div>"
-    st.markdown(cards_html, unsafe_allow_html=True)
+    # Render each index card in its own clean column (zero raw HTML indentation issues)
+    c1, c2, c3 = st.columns(3)
+    for col, idx_name in zip([c1, c2, c3], ["NIFTY 50", "BANK NIFTY", "SENSEX"]):
+        lv = levels.get(idx_name, {"ltp": 0.0, "res": 0.0, "sup": 0.0})
+        card_html = f'<div class="idx-card"><div class="idx-name">{idx_name}</div><div class="idx-ltp">{lv["ltp"]:,.2f}</div><div class="idx-sr"><span style="color:#ef4444;">RES: {lv["res"]:,.2f}</span> &nbsp;|&nbsp; <span style="color:#10b981;">SUP: {lv["sup"]:,.2f}</span></div></div>'
+        col.markdown(card_html, unsafe_allow_html=True)
 
     tab_live, tab_audit = st.tabs([
         f"📈 CONFIRMED S&R TRADES ({len(active_trades)})",
@@ -415,46 +399,16 @@ def render_live_terminal():
         st.markdown(f'<div class="sec-hdr">🟢 RESISTANCE BREAKOUT + CONFIRMATION — BUY / CE ({len(buy_trades)})</div>', unsafe_allow_html=True)
         if buy_trades:
             for s in buy_trades:
-                st.markdown(f"""
-                <div class="live-strip strip-buy">
-                    <div>
-                        <span class="st-sym">{s['symbol']}</span>
-                        <span class="st-tf">{s['tf']}</span>
-                        <span class="badge-buy">BUY (CE)</span>
-                        <span class="st-conf">{s.get('reason', 'Confirmed Breakout')}</span>
-                        <span class="st-time">Time: {s['time']}</span>
-                    </div>
-                    <div class="st-nums">
-                        <span>Entry: <b>{s['entry']}</b></span>
-                        <span>LTP: <b>{s['ltp']}</b></span>
-                        <span style="color:#10b981;">TGT: <b>{s['target']}</b></span>
-                        <span style="color:#ef4444;">SL: <b>{s['sl']}</b></span>
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
+                row_html = f'<div class="live-strip strip-buy"><div><span class="st-sym">{s["symbol"]}</span><span class="st-tf">{s["tf"]}</span><span class="badge-buy">BUY (CE)</span><span class="st-conf">{s.get("reason", "Confirmed Breakout")}</span><span class="st-time">Time: {s["time"]}</span></div><div class="st-nums"><span>Entry: <b>{s["entry"]}</b></span><span>LTP: <b>{s["ltp"]}</b></span><span style="color:#10b981;">TGT: <b>{s["target"]}</b></span><span style="color:#ef4444;">SL: <b>{s["sl"]}</b></span></div></div>'
+                st.markdown(row_html, unsafe_allow_html=True)
         else:
             st.markdown('<div class="empty-msg">1m–15m Resistance breakout ke baad confirmation candle ka wait ho raha hai...</div>', unsafe_allow_html=True)
 
         st.markdown(f'<div class="sec-hdr">🔴 SUPPORT BREAKDOWN + CONFIRMATION — SELL / PE ({len(sell_trades)})</div>', unsafe_allow_html=True)
         if sell_trades:
             for s in sell_trades:
-                st.markdown(f"""
-                <div class="live-strip strip-sell">
-                    <div>
-                        <span class="st-sym">{s['symbol']}</span>
-                        <span class="st-tf">{s['tf']}</span>
-                        <span class="badge-sell">SELL (PE)</span>
-                        <span class="st-conf">{s.get('reason', 'Confirmed Breakdown')}</span>
-                        <span class="st-time">Time: {s['time']}</span>
-                    </div>
-                    <div class="st-nums">
-                        <span>Entry: <b>{s['entry']}</b></span>
-                        <span>LTP: <b>{s['ltp']}</b></span>
-                        <span style="color:#10b981;">TGT: <b>{s['target']}</b></span>
-                        <span style="color:#ef4444;">SL: <b>{s['sl']}</b></span>
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
+                row_html = f'<div class="live-strip strip-sell"><div><span class="st-sym">{s["symbol"]}</span><span class="st-tf">{s["tf"]}</span><span class="badge-sell">SELL (PE)</span><span class="st-conf">{s.get("reason", "Confirmed Breakdown")}</span><span class="st-time">Time: {s["time"]}</span></div><div class="st-nums"><span>Entry: <b>{s["entry"]}</b></span><span>LTP: <b>{s["ltp"]}</b></span><span style="color:#10b981;">TGT: <b>{s["target"]}</b></span><span style="color:#ef4444;">SL: <b>{s["sl"]}</b></span></div></div>'
+                st.markdown(row_html, unsafe_allow_html=True)
         else:
             st.markdown('<div class="empty-msg">1m–15m Support breakdown ke baad confirmation candle ka wait ho raha hai...</div>', unsafe_allow_html=True)
 
@@ -488,29 +442,15 @@ def render_live_terminal():
 
         pts_color = "#10b981" if f_pts >= 0 else "#ef4444"
 
-        st.markdown(f"""
-        <div class="audit-bar">
-            <span>📅 <b>7-DAY VAULT ({week_range})</b></span>
-            <span style="color:{pts_color};">💰 <b>NET POINTS: {f_pts:+,.2f}</b></span>
-            <span style="color:#10b981;">✅ TGT: {len(f_tgts)}</span>
-            <span style="color:#ef4444;">❌ SL: {len(f_sls)}</span>
-            <span style="color:#38bdf8;">🎯 ACCURACY: {acc}%</span>
-        </div>
-        """, unsafe_allow_html=True)
+        audit_html = f'<div class="audit-bar"><span>📅 <b>7-DAY VAULT ({week_range})</b></span><span style="color:{pts_color};">💰 <b>NET POINTS: {f_pts:+,.2f}</b></span><span style="color:#10b981;">✅ TGT: {len(f_tgts)}</span><span style="color:#ef4444;">❌ SL: {len(f_sls)}</span><span style="color:#38bdf8;">🎯 ACCURACY: {acc}%</span></div>'
+        st.markdown(audit_html, unsafe_allow_html=True)
 
         st.markdown(f'<div class="sec-hdr" style="color:#10b981;">✅ VERIFIED TARGET HITS ({len(f_tgts)})</div>', unsafe_allow_html=True)
         if f_tgts:
             for item in f_tgts:
                 pts = round(abs(float(item["hit_price"]) - float(item["entry"])), 2)
-                st.markdown(f"""
-                <div class="hit-green">
-                    <div>
-                        <b>{item['symbol']}</b> [{item['tf']} &bull; {item['direction']}] &mdash; <b>+{pts} PTS PROFIT</b>
-                        <span class="hit-time-tag">🟢 Entry: {item.get('time', '-')} &nbsp;|&nbsp; ✅ TGT Hit: {item.get('hit_time', '-')}</span>
-                    </div>
-                    <div>Entry {item['entry']} &rarr; <b>TGT {item['hit_price']}</b></div>
-                </div>
-                """, unsafe_allow_html=True)
+                g_html = f'<div class="hit-green"><div><b>{item["symbol"]}</b> [{item["tf"]} &bull; {item["direction"]}] &mdash; <b>+{pts} PTS PROFIT</b><span class="hit-time-tag">🟢 Entry: {item.get("time", "-")} &nbsp;|&nbsp; ✅ TGT Hit: {item.get("hit_time", "-")}</span></div><div>Entry {item["entry"]} &rarr; <b>TGT {item["hit_price"]}</b></div></div>'
+                st.markdown(g_html, unsafe_allow_html=True)
         else:
             st.markdown('<div class="empty-msg">Abhi koi Target hit log nahi hai</div>', unsafe_allow_html=True)
 
@@ -518,15 +458,8 @@ def render_live_terminal():
         if f_sls:
             for item in f_sls:
                 pts = round(abs(float(item["hit_price"]) - float(item["entry"])), 2)
-                st.markdown(f"""
-                <div class="hit-red">
-                    <div>
-                        <b>{item['symbol']}</b> [{item['tf']} &bull; {item['direction']}] &mdash; <b>-{pts} PTS LOSS</b>
-                        <span class="hit-time-tag">🟢 Entry: {item.get('time', '-')} &nbsp;|&nbsp; ❌ SL Hit: {item.get('hit_time', '-')}</span>
-                    </div>
-                    <div>Entry {item['entry']} &rarr; <b>SL {item['hit_price']}</b></div>
-                </div>
-                """, unsafe_allow_html=True)
+                r_html = f'<div class="hit-red"><div><b>{item["symbol"]}</b> [{item["tf"]} &bull; {item["direction"]}] &mdash; <b>-{pts} PTS LOSS</b><span class="hit-time-tag">🟢 Entry: {item.get("time", "-")} &nbsp;|&nbsp; ❌ SL Hit: {item.get("hit_time", "-")}</span></div><div>Entry {item["entry"]} &rarr; <b>SL {item["hit_price"]}</b></div></div>'
+                st.markdown(r_html, unsafe_allow_html=True)
         else:
             st.markdown('<div class="empty-msg">Abhi koi SL hit log nahi hai</div>', unsafe_allow_html=True)
 
