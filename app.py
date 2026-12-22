@@ -1,6 +1,5 @@
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -47,6 +46,20 @@ SENSEX = [
 ]
 
 UNIVERSE = sorted(set(NIFTY50) | set(BANKNIFTY) | set(SENSEX))
+
+# Approximate index weightage multipliers for more accurate Market Move bias
+WEIGHTS = {
+    "HDFCBANK": 12.0, "RELIANCE": 9.0, "ICICIBANK": 8.0, "INFY": 6.0, "TCS": 4.0,
+    "ITC": 4.0, "LT": 4.0, "BHARTIARTL": 4.0, "SBIN": 3.5, "AXISBANK": 3.5,
+    "KOTAKBANK": 3.0, "M&M": 2.5, "HINDUNILVR": 2.5, "BAJFINANCE": 2.2, "MARUTI": 2.0,
+    "SUNPHARMA": 2.0, "NTPC": 1.8, "TATAMOTORS": 1.8, "HCLTECH": 1.8, "TITAN": 1.5,
+    "POWERGRID": 1.5, "ULTRACEMCO": 1.4, "ASIANPAINT": 1.3, "TATASTEEL": 1.3, "BAJAJFINSV": 1.2,
+    "TRENT": 1.2, "ONGC": 1.2, "COALINDIA": 1.2, "ADANIPORTS": 1.1, "ADANIENT": 1.1,
+    "JSWSTEEL": 1.1, "GRASIM": 1.1, "TECHM": 1.0, "HINDALCO": 1.0, "CIPLA": 1.0,
+    "INDUSINDBK": 1.0, "BEL": 1.0, "DRREDDY": 1.0, "WIPRO": 0.9, "EICHERMOT": 0.9,
+    "BAJAJ-AUTO": 0.9, "APOLLOHOSP": 0.8, "BRITANNIA": 0.8, "NESTLEIND": 0.8,
+    "BANKBARODA": 0.8, "PNB": 0.8, "FEDERALBNK": 0.7, "IDFCFIRSTB": 0.7, "AUBANK": 0.7,
+}
 
 # CSS: Kills Streamlit fade/flicker on refresh + responsive bigger dynamic cards
 st.markdown("""
@@ -152,82 +165,95 @@ def fmt_qty(n: float) -> str:
     return f"{int(n)}"
 
 
-def fetch_one(sym: str) -> dict | None:
-    try:
-        t = yf.Ticker(f"{sym}.NS")
-        hist = t.history(period="2d", interval="5m", prepost=True)
-        if hist is None or hist.empty:
-            hist = t.history(period="5d", interval="15m")
-        if hist is None or hist.empty:
-            return None
-
-        dates = hist.index.tz_convert(IST).date if hist.index.tz is not None else hist.index.date
-        latest_date = dates[-1]
-        today_df = hist[dates == latest_date]
-        prev_df = hist[dates < latest_date]
-
-        if not prev_df.empty:
-            prev_close = float(prev_df["Close"].iloc[-1])
-        else:
-            prev_close = float(today_df["Open"].iloc[0])
-
-        ltp = float(today_df["Close"].iloc[-1])
-        pct = ((ltp - prev_close) / prev_close) * 100 if prev_close > 0 else 0.0
-
-        high = today_df["High"].astype(float)
-        low = today_df["Low"].astype(float)
-        close = today_df["Close"].astype(float)
-        vol = today_df["Volume"].astype(float).fillna(0)
-
-        rng = (high - low).replace(0, float("nan"))
-        buy_share = ((close - low) / rng).clip(0.0, 1.0).fillna(0.5)
-        sell_share = 1.0 - buy_share
-
-        buy_vol = float((vol * buy_share).sum())
-        sell_vol = float((vol * sell_share).sum())
-        total_vol = buy_vol + sell_vol
-
-        if total_vol > 0:
-            buy_pct = (buy_vol / total_vol) * 100
-            sell_pct = (sell_vol / total_vol) * 100
-        else:
-            buy_pct = 50.0 + max(-40.0, min(40.0, pct * 10))
-            sell_pct = 100.0 - buy_pct
-
-        net_pressure = buy_vol - sell_vol
-        return {
-            "symbol": sym,
-            "ltp": ltp,
-            "pct": pct,
-            "buy_q": buy_vol,
-            "sell_q": sell_vol,
-            "total_vol": total_vol,
-            "buy_pct": buy_pct,
-            "sell_pct": sell_pct,
-            "net_pressure": net_pressure,
-        }
-    except Exception:
-        return None
-
-
 def fetch_all() -> pd.DataFrame:
+    tickers = [f"{s}.NS" for s in UNIVERSE]
+    try:
+        # Single parallel batch call (much faster than per-stock Ticker.history loop)
+        raw = yf.download(
+            tickers=tickers,
+            period="2d",
+            interval="5m",
+            group_by="ticker",
+            prepost=True,
+            threads=True,
+            progress=False,
+        )
+    except Exception:
+        return pd.DataFrame()
+
+    if raw is None or raw.empty:
+        return pd.DataFrame()
+
     rows = []
-    with ThreadPoolExecutor(max_workers=12) as pool:
-        futures = [pool.submit(fetch_one, s) for s in UNIVERSE]
-        for fut in as_completed(futures):
-            res = fut.result()
-            if res is not None:
-                rows.append(res)
+    for sym in UNIVERSE:
+        tkr = f"{sym}.NS"
+        try:
+            hist = raw[tkr].dropna(subset=["Close"])
+            if hist.empty:
+                continue
+
+            dates = hist.index.tz_convert(IST).date if hist.index.tz is not None else hist.index.date
+            latest_date = dates[-1]
+            today_df = hist[dates == latest_date]
+            prev_df = hist[dates < latest_date]
+
+            prev_close = float(prev_df["Close"].iloc[-1]) if not prev_df.empty else float(today_df["Open"].iloc[0])
+            ltp = float(today_df["Close"].iloc[-1])
+            pct = ((ltp - prev_close) / prev_close) * 100 if prev_close > 0 else 0.0
+
+            high = today_df["High"].astype(float)
+            low = today_df["Low"].astype(float)
+            close = today_df["Close"].astype(float)
+            vol = today_df["Volume"].astype(float).fillna(0)
+
+            rng = (high - low).replace(0, float("nan"))
+            buy_share = ((close - low) / rng).clip(0.0, 1.0).fillna(0.5)
+            sell_share = 1.0 - buy_share
+
+            buy_vol = float((vol * buy_share).sum())
+            sell_vol = float((vol * sell_share).sum())
+            total_vol = buy_vol + sell_vol
+
+            if total_vol > 0:
+                buy_pct = (buy_vol / total_vol) * 100
+                sell_pct = (sell_vol / total_vol) * 100
+            else:
+                buy_pct = 50.0 + max(-40.0, min(40.0, pct * 10))
+                sell_pct = 100.0 - buy_pct
+
+            net_pressure = buy_vol - sell_vol
+            wt = WEIGHTS.get(sym, 0.7)
+            rows.append({
+                "symbol": sym,
+                "ltp": ltp,
+                "pct": pct,
+                "buy_q": buy_vol,
+                "sell_q": sell_vol,
+                "total_vol": total_vol,
+                "buy_pct": buy_pct,
+                "sell_pct": sell_pct,
+                "net_pressure": net_pressure,
+                "weighted_score": (buy_pct - 50.0) * wt,
+            })
+        except Exception:
+            continue
+
     return pd.DataFrame(rows)
 
 
-# Background daemon thread so UI never blocks or flashes while fetching
+# Background daemon thread + immediate initial load so app opens fast without reload loop
 @st.cache_resource
 def get_live_store():
-    store = {"df": pd.DataFrame(), "updated_at": None, "started": False}
+    initial_df = fetch_all()
+    store = {
+        "df": initial_df,
+        "updated_at": datetime.now(IST) if not initial_df.empty else None,
+        "started": True,
+    }
 
     def worker():
         while True:
+            time.sleep(5)
             try:
                 new_df = fetch_all()
                 if not new_df.empty:
@@ -235,13 +261,9 @@ def get_live_store():
                     store["updated_at"] = datetime.now(IST)
             except Exception:
                 pass
-            time.sleep(2)
 
-    if not store["started"]:
-        store["started"] = True
-        th = threading.Thread(target=worker, daemon=True)
-        th.start()
-
+    th = threading.Thread(target=worker, daemon=True)
+    th.start()
     return store
 
 
@@ -295,21 +317,23 @@ def live_board():
 
     if df.empty:
         st.markdown("### ⚡ QUANTPULSE PRO")
-        st.info("Live market data background mein load ho raha hai (3–5 sec)...")
+        st.info("Live market data load ho raha hai...")
         return
 
     n_buy = len(df[df["buy_q"] > df["sell_q"]])
     n_sell = len(df[df["sell_q"] > df["buy_q"]])
     tot_buy_q = df["buy_q"].sum()
     tot_sell_q = df["sell_q"].sum()
+    wt_score = df["weighted_score"].sum()
 
-    if n_buy > n_sell and tot_buy_q >= tot_sell_q:
+    # Weightage-adjusted Market Move bias
+    if wt_score > 15 and n_buy >= n_sell:
         bias_text, bias_cls = "UPSIDE ▲", "box-green"
-    elif n_sell > n_buy and tot_sell_q >= tot_buy_q:
+    elif wt_score < -15 and n_sell >= n_buy:
         bias_text, bias_cls = "DOWNSIDE ▼", "box-red"
-    elif n_buy > n_sell:
+    elif wt_score > 0:
         bias_text, bias_cls = "MILD UPSIDE ▲", "box-green"
-    elif n_sell > n_buy:
+    elif wt_score < 0:
         bias_text, bias_cls = "MILD DOWNSIDE ▼", "box-red"
     else:
         bias_text, bias_cls = "SIDEWAYS ◆", "box"
@@ -335,7 +359,7 @@ def live_board():
         f"""
         <div class="top-grid">
             <div class="box {bias_cls}">
-                <div class="box-label">Market Move</div>
+                <div class="box-label">Market Move (Wt)</div>
                 <div class="box-val">{bias_text}</div>
                 <div class="box-sub">B: {fmt_qty(tot_buy_q)} · S: {fmt_qty(tot_sell_q)}</div>
             </div>
