@@ -1,11 +1,10 @@
-import gzip
-import json
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pandas as pd
-import requests
 import streamlit as st
+import yfinance as yf
 
 st.set_page_config(
     page_title="QuantPulse Pro | Live Pressure Radar",
@@ -15,8 +14,6 @@ st.set_page_config(
 )
 
 IST = ZoneInfo("Asia/Kolkata")
-MASTER_URL = "https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz"
-QUOTE_URL = "https://api.upstox.com/v2/market-quote/quotes"
 
 # Strictly NIFTY 50 + BANK NIFTY + SENSEX unique constituents
 NIFTY50 = [
@@ -51,12 +48,11 @@ UNIVERSE = sorted(set(NIFTY50) | set(BANKNIFTY) | set(SENSEX))
 
 st.markdown("""
 <style>
-/* Phone & Desktop safe top padding so header never gets clipped */
-.block-container { padding-top: 3.4rem !important; padding-bottom: 1.5rem; max-width: 1500px; }
-@media (min-width: 768px) { .block-container { padding-top: 2.2rem !important; } }
+.block-container { padding-top: 3.2rem !important; padding-bottom: 1.5rem; max-width: 1500px; }
+@media (min-width: 768px) { .block-container { padding-top: 1.8rem !important; } }
 
 div[data-testid="stVerticalBlock"] > div { gap: 0.45rem; }
-.top-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
+.top-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
 @media (max-width: 900px) { .top-grid { grid-template-columns: repeat(2, 1fr); } }
 .box {
     border-radius: 8px;
@@ -67,7 +63,7 @@ div[data-testid="stVerticalBlock"] > div { gap: 0.45rem; }
 }
 .box-green { background: linear-gradient(135deg, #063d29, #0b5e3f); border-color: #16a34a; }
 .box-red { background: linear-gradient(135deg, #4f121e, #7c1d2f); border-color: #ef4444; }
-.box-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.8; }
+.box-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.85; }
 .box-val { font-size: 18px; font-weight: 800; line-height: 1.25; margin-top: 2px; }
 .box-sub { font-size: 11px; opacity: 0.9; margin-top: 2px; }
 
@@ -100,32 +96,6 @@ div[data-testid="stVerticalBlock"] > div { gap: 0.45rem; }
 </style>
 """, unsafe_allow_html=True)
 
-with st.sidebar:
-    st.subheader("Settings")
-    refresh_sec = st.selectbox("Background refresh (sec)", [2, 3, 5], index=0)
-    st.caption(f"Tracked stocks: {len(UNIVERSE)} (Nifty 50 + Bank Nifty + Sensex)")
-    if st.button("Reset Token", use_container_width=True):
-        st.session_state.pop("upstox_token", None)
-        st.rerun()
-
-
-@st.cache_data(ttl=86400)
-def load_instrument_keys(symbols: tuple[str, ...]) -> dict[str, str]:
-    r = requests.get(MASTER_URL, timeout=30)
-    r.raise_for_status()
-    raw = json.loads(gzip.decompress(r.content))
-    df = pd.DataFrame(raw)
-    eq = df[(df["segment"] == "NSE_EQ") & (df["instrument_type"] == "EQ")]
-    eq = eq.drop_duplicates("trading_symbol").set_index("trading_symbol")
-    mapping = {}
-    for sym in symbols:
-        if sym in eq.index:
-            val = eq.loc[sym, "instrument_key"]
-            if isinstance(val, pd.Series):
-                val = val.iloc[0]
-            mapping[sym] = str(val)
-    return mapping
-
 
 def fmt_qty(n: float) -> str:
     n = float(n or 0)
@@ -138,63 +108,73 @@ def fmt_qty(n: float) -> str:
     return f"{int(n)}"
 
 
-def fetch_quotes(key_map: dict[str, str], access_token: str) -> pd.DataFrame:
-    keys = list(key_map.values())
-    inv = {v: k for k, v in key_map.items()}
+def fetch_one(sym: str) -> dict | None:
+    try:
+        t = yf.Ticker(f"{sym}.NS")
+        hist = t.history(period="2d", interval="5m", prepost=True)
+        if hist is None or hist.empty:
+            hist = t.history(period="5d", interval="15m")
+        if hist is None or hist.empty:
+            return None
+
+        # Separate today's candles vs previous close
+        dates = hist.index.tz_convert(IST).date if hist.index.tz is not None else hist.index.date
+        latest_date = dates[-1]
+        today_df = hist[dates == latest_date]
+        prev_df = hist[dates < latest_date]
+
+        if not prev_df.empty:
+            prev_close = float(prev_df["Close"].iloc[-1])
+        else:
+            prev_close = float(today_df["Open"].iloc[0])
+
+        ltp = float(today_df["Close"].iloc[-1])
+        pct = ((ltp - prev_close) / prev_close) * 100 if prev_close > 0 else 0.0
+
+        # Estimate buying vs selling pressure from intraday candle position & volume
+        high = today_df["High"].astype(float)
+        low = today_df["Low"].astype(float)
+        close = today_df["Close"].astype(float)
+        vol = today_df["Volume"].astype(float).fillna(0)
+
+        rng = (high - low).replace(0, float("nan"))
+        buy_share = ((close - low) / rng).clip(0.0, 1.0).fillna(0.5)
+        sell_share = 1.0 - buy_share
+
+        buy_vol = float((vol * buy_share).sum())
+        sell_vol = float((vol * sell_share).sum())
+        total_vol = buy_vol + sell_vol
+
+        if total_vol > 0:
+            buy_pct = (buy_vol / total_vol) * 100
+            sell_pct = (sell_vol / total_vol) * 100
+        else:
+            buy_pct = 50.0 + max(-40.0, min(40.0, pct * 10))
+            sell_pct = 100.0 - buy_pct
+
+        net_pressure = buy_vol - sell_vol
+        return {
+            "symbol": sym,
+            "ltp": ltp,
+            "pct": pct,
+            "buy_q": buy_vol,
+            "sell_q": sell_vol,
+            "buy_pct": buy_pct,
+            "sell_pct": sell_pct,
+            "net_pressure": net_pressure,
+        }
+    except Exception:
+        return None
+
+
+def fetch_all() -> pd.DataFrame:
     rows = []
-
-    headers = {
-        "Accept": "application/json",
-        "Authorization": f"Bearer {access_token}",
-    }
-
-    for i in range(0, len(keys), 100):
-        chunk = keys[i : i + 100]
-        r = requests.get(
-            QUOTE_URL,
-            headers=headers,
-            params={"instrument_key": ",".join(chunk)},
-            timeout=10,
-        )
-        if r.status_code == 401:
-            raise RuntimeError("Upstox token invalid ya expire ho gaya hai.")
-        r.raise_for_status()
-        payload = r.json()
-        if payload.get("status") != "success":
-            raise RuntimeError(f"API error: {payload}")
-        data = payload.get("data", {})
-
-        for k, v in data.items():
-            inst_key = v.get("instrument_token") or k.replace(":", "|")
-            sym = inv.get(inst_key) or v.get("symbol") or k.split(":")[-1]
-            ltp = float(v.get("last_price") or 0)
-            ohlc = v.get("ohlc") or {}
-            prev_close = float(ohlc.get("close") or 0)
-            net_chg = float(v.get("net_change") or 0)
-
-            if prev_close > 0:
-                pct = (net_chg / prev_close) * 100 if net_chg != 0 else ((ltp - prev_close) / prev_close) * 100
-            else:
-                pct = 0.0
-
-            buy_q = float(v.get("total_buy_quantity") or 0)
-            sell_q = float(v.get("total_sell_quantity") or 0)
-            total_q = buy_q + sell_q
-            buy_pct = (buy_q / total_q * 100) if total_q > 0 else 50.0
-            sell_pct = (sell_q / total_q * 100) if total_q > 0 else 50.0
-            net_pressure = buy_q - sell_q
-
-            rows.append({
-                "symbol": sym,
-                "ltp": ltp,
-                "pct": pct,
-                "buy_q": buy_q,
-                "sell_q": sell_q,
-                "buy_pct": buy_pct,
-                "sell_pct": sell_pct,
-                "net_pressure": net_pressure,
-            })
-
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        futures = [pool.submit(fetch_one, s) for s in UNIVERSE]
+        for fut in as_completed(futures):
+            res = fut.result()
+            if res is not None:
+                rows.append(res)
     return pd.DataFrame(rows)
 
 
@@ -226,44 +206,13 @@ def render_table(df_subset: pd.DataFrame, side: str) -> str:
     return "\n".join(lines)
 
 
-# Direct token input on main screen (no need to open sidebar on phone)
-default_tok = st.session_state.get("upstox_token", "")
-if not default_tok:
-    st.markdown("### ⚡ QUANTPULSE PRO — Live Buyers & Sellers Radar")
-    entered = st.text_input(
-        "Upstox Access Token yahan paste karo:",
-        type="password",
-        placeholder="Paste your daily read-only Upstox Access Token...",
-    )
-    if st.button("▶ START LIVE RADAR", use_container_width=True) and entered.strip():
-        st.session_state["upstox_token"] = entered.strip()
-        st.rerun()
-    st.caption("Tip: Token paste karke 'START LIVE RADAR' dabao. 9:00 AM – 3:30 PM live numbers auto-update honge.")
-    st.stop()
-
-token = st.session_state["upstox_token"]
-
-try:
-    key_map = load_instrument_keys(tuple(UNIVERSE))
-except Exception as e:
-    st.error(f"Instrument master load error: {e}")
-    st.stop()
-
-
-@st.fragment(run_every=refresh_sec)
+@st.fragment(run_every=10)
 def live_board():
     now_ist = datetime.now(IST)
-    try:
-        df = fetch_quotes(key_map, token)
-    except Exception as e:
-        st.error(f"Live feed error: {e}")
-        if st.button("Token Change Karo"):
-            st.session_state.pop("upstox_token", None)
-            st.rerun()
-        return
+    df = fetch_all()
 
     if df.empty:
-        st.warning("Abhi live quote data nahi mila.")
+        st.warning("Market data abhi load nahi hua, 10 second mein retry hoga...")
         return
 
     n_buy = len(df[df["buy_q"] > df["sell_q"]])
