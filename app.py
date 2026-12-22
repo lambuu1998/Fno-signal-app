@@ -11,6 +11,7 @@ st.set_page_config(
     page_title="QuantPulse Pro | Live Pressure Radar",
     page_icon="⚡",
     layout="wide",
+    initial_sidebar_state="collapsed",
 )
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -50,7 +51,10 @@ UNIVERSE = sorted(set(NIFTY50) | set(BANKNIFTY) | set(SENSEX))
 
 st.markdown("""
 <style>
-.block-container { padding-top: 0.7rem; padding-bottom: 1rem; max-width: 1500px; }
+/* Phone & Desktop safe top padding so header never gets clipped */
+.block-container { padding-top: 3.4rem !important; padding-bottom: 1.5rem; max-width: 1500px; }
+@media (min-width: 768px) { .block-container { padding-top: 2.2rem !important; } }
+
 div[data-testid="stVerticalBlock"] > div { gap: 0.45rem; }
 .top-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
 @media (max-width: 900px) { .top-grid { grid-template-columns: repeat(2, 1fr); } }
@@ -64,17 +68,17 @@ div[data-testid="stVerticalBlock"] > div { gap: 0.45rem; }
 .box-green { background: linear-gradient(135deg, #063d29, #0b5e3f); border-color: #16a34a; }
 .box-red { background: linear-gradient(135deg, #4f121e, #7c1d2f); border-color: #ef4444; }
 .box-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.8; }
-.box-val { font-size: 20px; font-weight: 800; line-height: 1.25; margin-top: 2px; }
-.box-sub { font-size: 11.5px; opacity: 0.9; margin-top: 2px; }
+.box-val { font-size: 18px; font-weight: 800; line-height: 1.25; margin-top: 2px; }
+.box-sub { font-size: 11px; opacity: 0.9; margin-top: 2px; }
 
 .strip {
     display: grid;
     grid-template-columns: 1.25fr 0.95fr 0.75fr 0.9fr 0.9fr 0.65fr;
     align-items: center;
-    padding: 6px 10px;
+    padding: 6px 8px;
     margin-bottom: 4px;
     border-radius: 6px;
-    font-size: 12.5px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     border-left: 4px solid transparent;
 }
@@ -83,8 +87,8 @@ div[data-testid="stVerticalBlock"] > div { gap: 0.45rem; }
 .strip-hdr {
     display: grid;
     grid-template-columns: 1.25fr 0.95fr 0.75fr 0.9fr 0.9fr 0.65fr;
-    padding: 4px 10px;
-    font-size: 11px;
+    padding: 4px 8px;
+    font-size: 10.5px;
     font-weight: 700;
     opacity: 0.7;
     text-transform: uppercase;
@@ -97,11 +101,12 @@ div[data-testid="stVerticalBlock"] > div { gap: 0.45rem; }
 """, unsafe_allow_html=True)
 
 with st.sidebar:
-    st.subheader("Upstox Live Connection")
-    token = st.text_input("Upstox Access Token", type="password", help="Read-only token paste karein.")
+    st.subheader("Settings")
     refresh_sec = st.selectbox("Background refresh (sec)", [2, 3, 5], index=0)
-    st.caption("Universe: Nifty 50 + Bank Nifty + Sensex (unique stocks only)")
-    st.caption(f"Total tracked stocks: {len(UNIVERSE)}")
+    st.caption(f"Tracked stocks: {len(UNIVERSE)} (Nifty 50 + Bank Nifty + Sensex)")
+    if st.button("Reset Token", use_container_width=True):
+        st.session_state.pop("upstox_token", None)
+        st.rerun()
 
 
 @st.cache_data(ttl=86400)
@@ -143,7 +148,6 @@ def fetch_quotes(key_map: dict[str, str], access_token: str) -> pd.DataFrame:
         "Authorization": f"Bearer {access_token}",
     }
 
-    # Upstox allows up to ~500 keys per call; chunk by 100 to stay safe
     for i in range(0, len(keys), 100):
         chunk = keys[i : i + 100]
         r = requests.get(
@@ -178,7 +182,6 @@ def fetch_quotes(key_map: dict[str, str], access_token: str) -> pd.DataFrame:
             total_q = buy_q + sell_q
             buy_pct = (buy_q / total_q * 100) if total_q > 0 else 50.0
             sell_pct = (sell_q / total_q * 100) if total_q > 0 else 50.0
-            ratio = (buy_q / sell_q) if sell_q > 0 else (9.99 if buy_q > 0 else 1.0)
             net_pressure = buy_q - sell_q
 
             rows.append({
@@ -189,10 +192,7 @@ def fetch_quotes(key_map: dict[str, str], access_token: str) -> pd.DataFrame:
                 "sell_q": sell_q,
                 "buy_pct": buy_pct,
                 "sell_pct": sell_pct,
-                "ratio": ratio,
                 "net_pressure": net_pressure,
-                "volume": float(v.get("volume") or 0),
-                "is_buying": (buy_q > sell_q) or (buy_q == sell_q and pct > 0),
             })
 
     return pd.DataFrame(rows)
@@ -226,10 +226,22 @@ def render_table(df_subset: pd.DataFrame, side: str) -> str:
     return "\n".join(lines)
 
 
-if not token:
+# Direct token input on main screen (no need to open sidebar on phone)
+default_tok = st.session_state.get("upstox_token", "")
+if not default_tok:
     st.markdown("### ⚡ QUANTPULSE PRO — Live Buyers & Sellers Radar")
-    st.warning("Sidebar mein apna Upstox Access Token paste karo. 9:00 AM se 3:30 PM tak live updates auto-start ho jayenge.")
+    entered = st.text_input(
+        "Upstox Access Token yahan paste karo:",
+        type="password",
+        placeholder="Paste your daily read-only Upstox Access Token...",
+    )
+    if st.button("▶ START LIVE RADAR", use_container_width=True) and entered.strip():
+        st.session_state["upstox_token"] = entered.strip()
+        st.rerun()
+    st.caption("Tip: Token paste karke 'START LIVE RADAR' dabao. 9:00 AM – 3:30 PM live numbers auto-update honge.")
     st.stop()
+
+token = st.session_state["upstox_token"]
 
 try:
     key_map = load_instrument_keys(tuple(UNIVERSE))
@@ -245,21 +257,20 @@ def live_board():
         df = fetch_quotes(key_map, token)
     except Exception as e:
         st.error(f"Live feed error: {e}")
+        if st.button("Token Change Karo"):
+            st.session_state.pop("upstox_token", None)
+            st.rerun()
         return
 
     if df.empty:
         st.warning("Abhi live quote data nahi mila.")
         return
 
-    buy_stocks = df[df["buy_q"] > df["sell_q"]]
-    sell_stocks = df[df["sell_q"] > df["buy_q"]]
-    n_buy = len(buy_stocks)
-    n_sell = len(sell_stocks)
-
+    n_buy = len(df[df["buy_q"] > df["sell_q"]])
+    n_sell = len(df[df["sell_q"] > df["buy_q"]])
     tot_buy_q = df["buy_q"].sum()
     tot_sell_q = df["sell_q"].sum()
 
-    # Market direction based on breadth + total standing pressure
     if n_buy > n_sell and tot_buy_q >= tot_sell_q:
         bias_text, bias_cls = "UPSIDE ▲", "box-green"
     elif n_sell > n_buy and tot_sell_q >= tot_buy_q:
@@ -271,44 +282,40 @@ def live_board():
     else:
         bias_text, bias_cls = "SIDEWAYS ◆", "box"
 
-    # Top single stock with maximum standing buyers & maximum standing sellers
     max_buyer = df.loc[df["buy_q"].idxmax()]
     max_seller = df.loc[df["sell_q"].idxmax()]
 
-    # Top 10 high buying pressure & top 10 high selling pressure
     top10_buy = df.sort_values(["net_pressure", "buy_pct"], ascending=[False, False]).head(10)
     top10_sell = df.sort_values(["net_pressure", "sell_pct"], ascending=[True, False]).head(10)
 
-    # Compact header
     c_title, c_time = st.columns([3, 1])
-    c_title.markdown("### ⚡ QUANTPULSE PRO · NIFTY 50 + BANK NIFTY + SENSEX")
+    c_title.markdown("### ⚡ QUANTPULSE PRO")
     c_time.markdown(
-        f"<div style='text-align:right;font-size:12.5px;opacity:0.85;padding-top:8px;'>"
-        f"● LIVE · {now_ist.strftime('%H:%M:%S IST')}</div>",
+        f"<div style='text-align:right;font-size:12px;opacity:0.85;padding-top:10px;'>"
+        f"● LIVE · {now_ist.strftime('%H:%M:%S')}</div>",
         unsafe_allow_html=True,
     )
 
-    # Main 4-box summary (Numbers only, ultra clean)
     st.markdown(
         f"""
         <div class="top-grid">
             <div class="box {bias_cls}">
                 <div class="box-label">Market Move</div>
                 <div class="box-val">{bias_text}</div>
-                <div class="box-sub">Total B: {fmt_qty(tot_buy_q)} · S: {fmt_qty(tot_sell_q)}</div>
+                <div class="box-sub">B: {fmt_qty(tot_buy_q)} · S: {fmt_qty(tot_sell_q)}</div>
             </div>
             <div class="box">
                 <div class="box-label">Stocks Count</div>
-                <div class="box-val"><span class="pos">{n_buy} BUY</span> &nbsp;|&nbsp; <span class="neg">{n_sell} SELL</span></div>
-                <div class="box-sub">Total tracked: {len(df)}</div>
+                <div class="box-val"><span class="pos">{n_buy} BUY</span> | <span class="neg">{n_sell} SELL</span></div>
+                <div class="box-sub">Tracked: {len(df)}</div>
             </div>
             <div class="box box-green">
-                <div class="box-label">Max Buyers Stock</div>
+                <div class="box-label">Max Buyers</div>
                 <div class="box-val">{max_buyer['symbol']} · {fmt_qty(max_buyer['buy_q'])}</div>
                 <div class="box-sub">₹{max_buyer['ltp']:,.2f} ({max_buyer['pct']:+.2f}%) · S: {fmt_qty(max_buyer['sell_q'])}</div>
             </div>
             <div class="box box-red">
-                <div class="box-label">Max Sellers Stock</div>
+                <div class="box-label">Max Sellers</div>
                 <div class="box-val">{max_seller['symbol']} · {fmt_qty(max_seller['sell_q'])}</div>
                 <div class="box-sub">₹{max_seller['ltp']:,.2f} ({max_seller['pct']:+.2f}%) · B: {fmt_qty(max_seller['buy_q'])}</div>
             </div>
@@ -317,13 +324,12 @@ def live_board():
         unsafe_allow_html=True,
     )
 
-    # Top 10 Buy & Top 10 Sell side by side
     left, right = st.columns(2)
     with left:
-        st.markdown("#### 🟢 TOP 10 HIGH BUYING PRESSURE")
+        st.markdown("#### 🟢 TOP 10 BUYING PRESSURE")
         st.markdown(render_table(top10_buy, "BUY"), unsafe_allow_html=True)
     with right:
-        st.markdown("#### 🔴 TOP 10 HIGH SELLING PRESSURE")
+        st.markdown("#### 🔴 TOP 10 SELLING PRESSURE")
         st.markdown(render_table(top10_sell, "SELL"), unsafe_allow_html=True)
 
 
